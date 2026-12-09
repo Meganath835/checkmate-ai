@@ -1,0 +1,22 @@
+# dependencies / builds
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+*.tsbuildinfo
+backend/target/
+
+# local tools (Stockfish binary is downloaded, not committed)
+tools/
+
+# environment and secrets
+.env
+.env.*
+!.env.example
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

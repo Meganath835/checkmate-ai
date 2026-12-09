@@ -1,0 +1,227 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "./api";
+import type {
+  Analysis, AnalysisJob, CheckResult, CoachStatus, Conversation, ConversationSummary, Dashboard, EngineStatus,
+  GameDetail, GamePage, GameSummary, ImportHistoryItem, ImportResult, IntelligenceProfile, PatternDetail, Profile,
+  Progress, Puzzle, PuzzleSummary, Settings, TrainingOverview,
+} from "./types";
+
+export const keys = {
+  dashboard: ["dashboard"] as const,
+  profile: ["profile"] as const,
+  settings: ["settings"] as const,
+  games: (filter: string, q: string, page: number) => ["games", filter, q, page] as const,
+  game: (id: number) => ["game", id] as const,
+  analysis: (id: number) => ["analysis", id] as const,
+  jobs: ["jobs"] as const,
+  imports: ["imports"] as const,
+  intelligence: ["intelligence"] as const,
+  pattern: (id: number) => ["pattern", id] as const,
+  training: ["training"] as const,
+  deck: (pattern?: string, theme?: string) => ["deck", pattern ?? "", theme ?? ""] as const,
+  puzzle: (id: number) => ["puzzle", id] as const,
+  progress: ["progress"] as const,
+  coachStatus: ["coachStatus"] as const,
+  conversations: ["conversations"] as const,
+  conversation: (id: number) => ["conversation", id] as const,
+  engine: ["engine"] as const,
+};
+
+/** Everything derived from analysis; invalidated whenever games or analyses change. */
+const derivedKeys = [["dashboard"], ["games"], ["game"], ["analysis"], ["intelligence"], ["training"], ["deck"], ["progress"], ["pattern"]];
+
+export function useInvalidateDerived() {
+  const qc = useQueryClient();
+  return () => derivedKeys.forEach((k) => qc.invalidateQueries({ queryKey: k }));
+}
+
+export const useDashboard = () => useQuery({ queryKey: keys.dashboard, queryFn: () => api.get<Dashboard>("/dashboard") });
+export const useProfile = () => useQuery({ queryKey: keys.profile, queryFn: () => api.get<Profile>("/profile") });
+export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: () => api.get<Settings>("/settings") });
+export const useEngineStatus = () =>
+  useQuery({ queryKey: keys.engine, queryFn: () => api.get<EngineStatus>("/engine/status"), staleTime: 60_000 });
+
+export function useGames(filter: string, q: string, page: number, poll: boolean) {
+  const params = new URLSearchParams({ filter, page: String(page), size: "20" });
+  if (q) params.set("q", q);
+  return useQuery({
+    queryKey: keys.games(filter, q, page),
+    queryFn: () => api.get<GamePage>(`/games?${params}`),
+    refetchInterval: poll ? 3000 : false,
+  });
+}
+
+export const useGame = (id: number) =>
+  useQuery({ queryKey: keys.game(id), queryFn: () => api.get<GameDetail>(`/games/${id}`) });
+
+export const useAnalysis = (id: number, enabled: boolean) =>
+  useQuery({ queryKey: keys.analysis(id), queryFn: () => api.get<Analysis>(`/games/${id}/analysis`), enabled, retry: false });
+
+/** Active analysis jobs; polls while any are running. */
+export function useActiveJobs() {
+  return useQuery({
+    queryKey: keys.jobs,
+    queryFn: () => api.get<AnalysisJob[]>("/analysis/jobs?active=true"),
+    refetchInterval: (q) => ((q.state.data?.length ?? 0) > 0 ? 2000 : 10_000),
+  });
+}
+
+export const useImportHistory = () =>
+  useQuery({ queryKey: keys.imports, queryFn: () => api.get<ImportHistoryItem[]>("/imports") });
+
+export const useIntelligence = () =>
+  useQuery({ queryKey: keys.intelligence, queryFn: () => api.get<IntelligenceProfile>("/intelligence") });
+
+export const usePatternDetail = (id: number | null) =>
+  useQuery({ queryKey: keys.pattern(id ?? 0), queryFn: () => api.get<PatternDetail>(`/intelligence/patterns/${id}`), enabled: id != null });
+
+export const useTrainingOverview = () =>
+  useQuery({ queryKey: keys.training, queryFn: () => api.get<TrainingOverview>("/training/overview") });
+
+export function useDeck(pattern?: string, theme?: string) {
+  const params = new URLSearchParams();
+  if (pattern) params.set("pattern", pattern);
+  if (theme) params.set("theme", theme);
+  return useQuery({ queryKey: keys.deck(pattern, theme), queryFn: () => api.get<PuzzleSummary[]>(`/training/puzzles?${params}`) });
+}
+
+export const usePuzzle = (id: number | null) =>
+  useQuery({ queryKey: keys.puzzle(id ?? 0), queryFn: () => api.get<Puzzle>(`/training/puzzles/${id}`), enabled: id != null });
+
+export const useProgress = () => useQuery({ queryKey: keys.progress, queryFn: () => api.get<Progress>("/progress") });
+
+export const useCoachStatus = () =>
+  useQuery({ queryKey: keys.coachStatus, queryFn: () => api.get<CoachStatus>("/coach/status"), staleTime: 60_000 });
+export const useConversations = () =>
+  useQuery({ queryKey: keys.conversations, queryFn: () => api.get<ConversationSummary[]>("/coach/conversations") });
+export const useConversation = (id: number | null) =>
+  useQuery({ queryKey: keys.conversation(id ?? 0), queryFn: () => api.get<Conversation>(`/coach/conversations/${id}`), enabled: id != null });
+
+// ---------------------------------------------------------------- mutations
+
+export function useImportPgn() {
+  const invalidate = useInvalidateDerived();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ file, username }: { file: File; username?: string }) => {
+      const form = new FormData();
+      form.append("file", file);
+      if (username) form.append("username", username);
+      return api.upload<ImportResult>("/imports", form);
+    },
+    onSuccess: () => {
+      invalidate();
+      qc.invalidateQueries({ queryKey: keys.imports });
+      qc.invalidateQueries({ queryKey: keys.jobs });
+      qc.invalidateQueries({ queryKey: keys.profile });
+    },
+  });
+}
+
+export function useEnqueueAnalysis() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateDerived();
+  return useMutation({
+    mutationFn: (args: { gameIds?: number[]; force?: boolean; pending?: boolean }) =>
+      args.pending
+        ? api.post<{ queued: number; skipped: number }>("/analysis/jobs/pending")
+        : api.post<{ queued: number; skipped: number }>("/analysis/jobs", { gameIds: args.gameIds, force: !!args.force }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.jobs });
+      invalidate();
+    },
+  });
+}
+
+export function useSetPlayerColor() {
+  const invalidate = useInvalidateDerived();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, color }: { id: number; color: "WHITE" | "BLACK" }) =>
+      api.patch<GameSummary>(`/games/${id}`, { playerColor: color }),
+    onSuccess: (_d, v) => {
+      invalidate();
+      qc.invalidateQueries({ queryKey: keys.game(v.id) });
+      qc.invalidateQueries({ queryKey: keys.analysis(v.id) });
+      // the profile rebuild runs in the background on the server; refresh again shortly
+      setTimeout(invalidate, 4000);
+    },
+  });
+}
+
+export function useDeleteGame() {
+  const invalidate = useInvalidateDerived();
+  return useMutation({
+    mutationFn: (id: number) => api.delete<void>(`/games/${id}`),
+    onSuccess: () => {
+      invalidate();
+      setTimeout(invalidate, 3000);
+    },
+  });
+}
+
+export function useUpdateProfile() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (p: Omit<Profile, "id">) => api.put<Profile>("/profile", p),
+    onSuccess: (data) => {
+      qc.setQueryData(keys.profile, data);
+      qc.invalidateQueries({ queryKey: keys.dashboard });
+    },
+  });
+}
+
+export function useUpdateSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (s: Settings) => api.put<Settings>("/settings", s),
+    onSuccess: (data) => qc.setQueryData(keys.settings, data),
+  });
+}
+
+export function useCheckPuzzle() {
+  return useMutation({
+    mutationFn: ({ id, moves, timeMs }: { id: number; moves: string[]; timeMs: number }) =>
+      api.post<CheckResult>(`/training/puzzles/${id}/check`, { moves, timeMs }),
+  });
+}
+
+export function useRevealPuzzle() {
+  return useMutation({
+    mutationFn: ({ id, timeMs }: { id: number; timeMs: number }) =>
+      api.post<CheckResult>(`/training/puzzles/${id}/reveal`, { timeMs }),
+  });
+}
+
+export function useCreateConversation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { gameId?: number | null; title?: string }) => api.post<Conversation>("/coach/conversations", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.conversations }),
+  });
+}
+
+export function useDeleteConversation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.delete<void>(`/coach/conversations/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.conversations }),
+  });
+}
+
+export function useSendCoachMessage(conversationId: number | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { content: string; focusPly?: number | null }) =>
+      api.post<{ userMessage: Conversation["messages"][number]; reply: Conversation["messages"][number] }>(
+        `/coach/conversations/${conversationId}/messages`,
+        body,
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.conversation(conversationId ?? 0) });
+      qc.invalidateQueries({ queryKey: keys.conversations });
+    },
+  });
+}

@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+/*
+ * MIDNIGHT design system: calm, minimal, dark-first.
+ * Tokens are the single source of truth for colour; components never use raw hex.
+ */
+@theme {
+  --color-bg: #0b0d10;
+  --color-surface: #15181d;
+  --color-elevated: #1d2128;
+  --color-border: rgb(255 255 255 / 0.08);
+  --color-border-strong: rgb(255 255 255 / 0.14);
+  --color-fg: #f2f4f7;
+  --color-muted: #9aa4b2;
+  --color-subtle: #6b7583;
+  --color-accent: #4f8cff;
+  --color-accent-soft: rgb(79 140 255 / 0.14);
+  --color-success: #34c759;
+  --color-success-soft: rgb(52 199 89 / 0.14);
+  --color-warning: #ffb020;
+  --color-warning-soft: rgb(255 176 32 / 0.14);
+  --color-error: #ff5a5f;
+  --color-error-soft: rgb(255 90 95 / 0.14);
+
+  /* move classification palette (derived from the brand tokens) */
+  --color-best: #34c759;
+  --color-good: #8fd19e;
+  --color-inaccuracy: #ffd166;
+  --color-mistake: #ffb020;
+  --color-blunder: #ff5a5f;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --radius-card: 14px;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  border-color: var(--color-border);
+}
+
+::selection {
+  background: var(--color-accent-soft);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* thin, quiet scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.12) transparent;
+}
+
+/* markdown rendered by the AI coach */
+.prose-coach p { margin: 0.5rem 0; line-height: 1.65; }
+.prose-coach ul, .prose-coach ol { margin: 0.5rem 0; padding-left: 1.25rem; }
+.prose-coach ul { list-style: disc; }
+.prose-coach ol { list-style: decimal; }
+.prose-coach li { margin: 0.2rem 0; }
+.prose-coach strong { color: var(--color-fg); font-weight: 600; }
+.prose-coach code { font-family: var(--font-mono); font-size: 0.85em; background: var(--color-elevated); padding: 0.1rem 0.3rem; border-radius: 4px; }
+.prose-coach h1, .prose-coach h2, .prose-coach h3 { font-weight: 600; margin: 0.75rem 0 0.25rem; }

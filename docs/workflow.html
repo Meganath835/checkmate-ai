@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkmate AI workflow</title>
+<meta name="claude:search" content="A flowchart of how a chess game-analysis app works, from uploading a PGN file through Stockfish analysis to weakness detection, puzzles, an AI coach and progress tracking. Readers follow boxes and labelled arrows across a write path and a read path, then step-by-step notes and a table mapping each stage to its code. Looks like an engineering architecture diagram on a clean page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical engineering note, calm and exact.
+   IDEA: the app's own board — slate squares and a blue engine arrow — become the diagram's palette.
+   PICTURE: one left-to-right flowchart: write path on top, database in the middle, pages that read below.
+   COLOUR and TYPE: white / near-black ground, board slate for backend, engine blue for what you touch; Geist + Geist Mono.
+   LAYOUT: title, figure full width, legend, then steps and a code map in two calm columns. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0b0d10);--ink:light-dark(#121620,#f2f4f7);--muted:light-dark(#5b6575,#9aa4b2);
+  --panel:light-dark(#eef1f5,#15181d);--line:light-dark(#c9d0da,#2a2f38);
+  --slate:light-dark(#5a6a82,#8796ad);--accent:#4f8cff;--accent-soft:light-dark(#e6efff,#14213a);
+  --db:light-dark(#f6f8fa,#11141a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0 0 10px;text-wrap:balance;font-weight:700;letter-spacing:-.02em}
+h2{font-size:22px;margin:0 0 14px;line-height:1.2}
+.lede{color:var(--muted);max-width:70ch;margin:0}
+figure{margin:28px 0 0}
+.scroll{overflow-x:auto}
+svg.flow{display:block;width:100%;min-width:760px;height:auto;color:var(--ink)}
+figcaption{color:var(--muted);font-size:14px;margin-top:12px;max-width:80ch}
+.bx{fill:var(--panel);stroke:var(--slate);stroke-width:1.2}
+.ui{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5}
+.ext{fill:var(--bg);stroke:var(--slate);stroke-width:1.2;stroke-dasharray:5 4}
+.dbb{fill:var(--db);stroke:var(--line);stroke-width:1.2}
+.t{font:600 13.5px Geist,sans-serif;fill:currentColor}
+.s{font:12px Geist,sans-serif;fill:var(--muted)}
+.m{font:11.5px 'Geist Mono',monospace;fill:var(--muted)}
+.mi{font:500 11.5px 'Geist Mono',monospace;fill:currentColor}
+.lbl{font:11px Geist,sans-serif;fill:var(--muted)}
+.lane{font:600 12px Geist,sans-serif;fill:var(--slate)}
+.ln{stroke:currentColor;stroke-width:1.3;fill:none;opacity:.75}
+.lnA{stroke:var(--accent);stroke-width:1.6;fill:none}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:14px;font-size:14px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.sw{width:22px;height:14px;border-radius:4px;display:inline-block}
+.cols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+ol.steps{margin:0;padding:0;list-style:none;counter-reset:s}
+ol.steps li{counter-increment:s;position:relative;padding:0 0 18px 44px}
+ol.steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:28px;height:28px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font:600 14px Geist;display:grid;place-items:center}
+ol.steps b{display:block}
+.steps p,.read p{margin:2px 0 0;color:var(--muted);font-size:15px}
+code{font:13.5px 'Geist Mono',monospace;background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere;color:var(--ink)}
+.read{display:grid;gap:14px;margin:0;padding:0;list-style:none}
+.read li{border-left:2px solid var(--accent);padding-left:14px}
+.read b{display:block}
+.note{background:var(--panel);border-radius:10px;padding:14px 16px;font-size:15px;color:var(--muted);margin-top:22px}
+.note b{color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:13px}
+td:last-child{font-family:'Geist Mono',monospace;font-size:13px}
+hr{border:0;border-top:1px solid var(--line);margin:0}
+@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;white-space:normal;color:var(--muted);font-family:Geist,sans-serif}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<section class="band">
+  <h1>How Checkmate AI works</h1>
+  <p class="lede">One upload sets off an automatic chain: import, Stockfish analysis, then a rebuilt player profile. Every page you open afterwards only reads what that chain stored, so the coach and the explanations never invent engine facts.</p>
+
+  <figure>
+    <div class="scroll">
+    <svg class="flow" viewBox="0 0 1180 625" role="img" aria-label="Flowchart: uploading a PGN triggers import, an analysis queue, Stockfish analysis and a profile update, each writing to PostgreSQL; the game review, insights, training, coach and dashboard pages read from the database, and the coach also calls the Claude API.">
+      <defs>
+        <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+        <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4f8cff"/></marker>
+      </defs>
+
+      <!-- Stockfish (external process) -->
+      <rect class="ext" x="820" y="12" width="220" height="50" rx="9"/>
+      <text class="t" x="930" y="34" text-anchor="middle">Stockfish 19</text>
+      <text class="s" x="930" y="51" text-anchor="middle">separate UCI process</text>
+      <line class="ln" x1="846" y1="110" x2="846" y2="64" marker-end="url(#a)"/>
+      <text class="lbl" x="838" y="90" text-anchor="end">each position</text>
+      <line class="ln" x1="876" y1="64" x2="876" y2="108" marker-end="url(#a)"/>
+      <text class="lbl" x="884" y="90">score + 3 lines</text>
+      <line class="ln" x1="1030" y1="108" x2="1030" y2="64" marker-start="url(#a)" marker-end="url(#a)"/>
+      <text class="lbl" x="1038" y="90">verifies puzzles</text>
+
+      <text class="lane" x="20" y="96">Write path · runs automatically</text>
+
+      <!-- write row -->
+      <rect class="ui" x="20" y="110" width="170" height="86" rx="10"/>
+      <text class="t" x="34" y="136">Upload PGN</text>
+      <text class="s" x="34" y="158">Import page</text>
+      <text class="s" x="34" y="176">.pgn + your username</text>
+
+      <rect class="bx" x="262" y="110" width="170" height="86" rx="10"/>
+      <text class="t" x="276" y="136">Import &amp; validate</text>
+      <text class="s" x="276" y="158">replay every move</text>
+      <text class="s" x="276" y="176">dedupe · opening name</text>
+
+      <rect class="bx" x="504" y="110" width="170" height="86" rx="10"/>
+      <text class="t" x="518" y="136">Analysis queue</text>
+      <text class="s" x="518" y="158">one job per game</text>
+      <text class="s" x="518" y="176">worked one at a time</text>
+
+      <rect class="bx" x="746" y="110" width="170" height="86" rx="10"/>
+      <text class="t" x="760" y="136">Engine analysis</text>
+      <text class="s" x="760" y="158">win % lost per move</text>
+      <text class="s" x="760" y="176">→ best … blunder</text>
+
+      <rect class="bx" x="988" y="110" width="170" height="86" rx="10"/>
+      <text class="t" x="1002" y="136">Profile update</text>
+      <text class="s" x="1002" y="158">move tags → puzzles</text>
+      <text class="s" x="1002" y="176">→ weakness patterns</text>
+
+      <line class="lnA" x1="190" y1="153" x2="260" y2="153" marker-end="url(#b)"/>
+      <text class="lbl" x="226" y="133" text-anchor="middle">POST</text>
+      <text class="lbl" x="226" y="146" text-anchor="middle">/api/imports</text>
+      <line class="ln" x1="432" y1="153" x2="502" y2="153" marker-end="url(#a)"/>
+      <text class="lbl" x="468" y="133" text-anchor="middle">games</text>
+      <text class="lbl" x="468" y="146" text-anchor="middle">imported</text>
+      <line class="ln" x1="674" y1="153" x2="744" y2="153" marker-end="url(#a)"/>
+      <text class="lbl" x="710" y="133" text-anchor="middle">worker</text>
+      <text class="lbl" x="710" y="146" text-anchor="middle">takes job</text>
+      <line class="ln" x1="916" y1="153" x2="986" y2="153" marker-end="url(#a)"/>
+      <text class="lbl" x="952" y="133" text-anchor="middle">game</text>
+      <text class="lbl" x="952" y="146" text-anchor="middle">analysed</text>
+
+      <!-- writes into the database -->
+      <line class="ln" x1="347" y1="196" x2="347" y2="248" marker-end="url(#a)"/>
+      <text class="lbl" x="355" y="226">writes</text>
+      <line class="ln" x1="589" y1="196" x2="589" y2="248" marker-end="url(#a)"/>
+      <line class="ln" x1="831" y1="196" x2="831" y2="248" marker-end="url(#a)"/>
+      <line class="ln" x1="1073" y1="196" x2="1073" y2="248" marker-end="url(#a)"/>
+
+      <!-- database -->
+      <rect class="dbb" x="20" y="250" width="1138" height="110" rx="12"/>
+      <text class="t" x="34" y="274">PostgreSQL 16</text>
+      <text class="mi" x="105" y="304" text-anchor="middle">player_profile</text>
+      <text class="m" x="105" y="321" text-anchor="middle">player_settings</text>
+      <text class="mi" x="347" y="304" text-anchor="middle">game · game_move</text>
+      <text class="m" x="347" y="321" text-anchor="middle">pgn_import</text>
+      <text class="mi" x="589" y="304" text-anchor="middle">analysis_job</text>
+      <text class="mi" x="831" y="304" text-anchor="middle">move_evaluation</text>
+      <text class="m" x="831" y="321" text-anchor="middle">game_analysis</text>
+      <text class="m" x="831" y="338" text-anchor="middle">+ 3 engine lines</text>
+      <text class="mi" x="1073" y="304" text-anchor="middle">weakness_pattern</text>
+      <text class="m" x="1073" y="321" text-anchor="middle">move_feature · puzzle</text>
+      <text class="m" x="1073" y="338" text-anchor="middle">weakness_snapshot</text>
+
+      <!-- reads -->
+      <line class="lnA" x1="105" y1="362" x2="105" y2="418" marker-end="url(#b)"/>
+      <text class="lbl" x="113" y="394">reads (GET /api/…)</text>
+      <line class="lnA" x1="347" y1="362" x2="347" y2="418" marker-end="url(#b)"/>
+      <line class="lnA" x1="589" y1="362" x2="589" y2="418" marker-start="url(#b)" marker-end="url(#b)"/>
+      <text class="lbl" x="597" y="394">+ saves attempts</text>
+      <line class="lnA" x1="831" y1="362" x2="831" y2="418" marker-start="url(#b)" marker-end="url(#b)"/>
+      <text class="lbl" x="839" y="394">+ saves chats</text>
+      <line class="lnA" x1="1073" y1="362" x2="1073" y2="418" marker-end="url(#b)"/>
+
+      <!-- read row -->
+      <rect class="ui" x="20" y="420" width="170" height="86" rx="10"/>
+      <text class="t" x="34" y="446">Game review</text>
+      <text class="s" x="34" y="468">board · eval graph</text>
+      <text class="s" x="34" y="486">3 lines + explanation</text>
+
+      <rect class="ui" x="262" y="420" width="170" height="86" rx="10"/>
+      <text class="t" x="276" y="446">Insights</text>
+      <text class="s" x="276" y="468">weaknesses + proof</text>
+      <text class="s" x="276" y="486">and their trends</text>
+
+      <rect class="ui" x="504" y="420" width="170" height="86" rx="10"/>
+      <text class="t" x="518" y="446">Training</text>
+      <text class="s" x="518" y="468">puzzles built from</text>
+      <text class="s" x="518" y="486">your own positions</text>
+
+      <rect class="ui" x="746" y="420" width="170" height="86" rx="10"/>
+      <text class="t" x="760" y="446">AI coach</text>
+      <text class="s" x="760" y="468">explains the stored</text>
+      <text class="s" x="760" y="486">engine facts</text>
+
+      <rect class="ui" x="988" y="420" width="170" height="86" rx="10"/>
+      <text class="t" x="1002" y="446">Dashboard</text>
+      <text class="s" x="1002" y="468">home page summary</text>
+      <text class="s" x="1002" y="486">top issues · recent games</text>
+
+      <text class="lane" x="20" y="530">Read path · pages you open</text>
+
+      <!-- Claude API -->
+      <line class="ln" x1="831" y1="506" x2="831" y2="562" marker-start="url(#a)" marker-end="url(#a)"/>
+      <text class="lbl" x="839" y="538">facts-only prompt</text>
+      <rect class="ext" x="746" y="564" width="170" height="50" rx="9"/>
+      <text class="t" x="831" y="586" text-anchor="middle">Claude API</text>
+      <text class="s" x="831" y="603" text-anchor="middle">only with an API key</text>
+    </svg>
+    </div>
+    <figcaption>Nothing after the upload needs a click: each stage starts the next through an application event once its data is committed. Pages never call Stockfish to show a game, they read stored results; the coach sends Claude only those stored facts.</figcaption>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--accent-soft);border:1.5px solid var(--accent)"></i>What you see in the browser (Next.js, port 3100)</span>
+      <span><i class="sw" style="background:var(--panel);border:1.2px solid var(--slate)"></i>Backend step (Spring Boot, port 8085)</span>
+      <span><i class="sw" style="border:1.2px dashed var(--slate)"></i>Outside process or service</span>
+    </div>
+  </figure>
+</section>
+
+<hr>
+
+<section class="band cols">
+  <div>
+    <h2>Write path, step by step</h2>
+    <ol class="steps">
+      <li><b>Upload</b><p>The Import page sends a <code>.pgn</code> file (up to 5 MB, 500 games) and your username to <code>POST /api/imports</code>.</p></li>
+      <li><b>Import and validate</b><p>Each game is parsed and every move replayed for legality; illegal games are rejected, duplicates skipped. The opening is named from the ECO book and your side is found from the username. Moves are saved with the position before and after each one, then a <code>GamesImported</code> event fires.</p></li>
+      <li><b>Analysis queue</b><p>One <code>analysis_job</code> per new game. A single worker runs them in order and resumes interrupted jobs when the server restarts. Expect roughly 20–40 seconds per game.</p></li>
+      <li><b>Engine analysis</b><p>Every position goes to Stockfish at depth 16 with 3 candidate lines, capped at 30 seconds per position. Each move's loss in win chance sets its class: inaccuracy from 5 points, mistake from 10, blunder from 15. Results are stored and <code>GameAnalyzed</code> fires.</p></li>
+      <li><b>Profile update</b><p>Your moves get rule-based tags (hung piece, missed tactic, allowed mate, quiet error). Puzzles are cut from your own positions and checked by a deeper Stockfish search. Weakness patterns are recomputed and a snapshot is saved for progress.</p></li>
+    </ol>
+    <div class="note"><b>Changing a game.</b> Setting which side you played, or deleting a game, fires <code>GameChanged</code>. Tags, puzzles and patterns for that game are rebuilt in the background.</div>
+  </div>
+  <div>
+    <h2>Read path</h2>
+    <ul class="read">
+      <li><b>Game review</b><p><code>GET /api/games/{id}/analysis</code>. The plain-English explanations and the 3 lines are built when you open the game; the browser replays a line on the board with chess.js.</p></li>
+      <li><b>Insights</b><p><code>GET /api/intelligence</code> and <code>/api/progress</code>: each weakness with the moves that prove it and whether it is improving, plus accuracy, error-rate and puzzle trends. The old Progress page redirects here.</p></li>
+      <li><b>Training</b><p><code>/api/training/…</code>: your puzzle deck. Each try is checked on the server and saved.</p></li>
+      <li><b>AI coach</b><p>Builds a context block from stored analysis and weaknesses, then asks Claude to explain it. Without <code>ANTHROPIC_API_KEY</code> it shows “not configured”.</p></li>
+      <li><b>Dashboard</b><p><code>/api/dashboard</code>: the home page summary of recent games, top weaknesses and the error trend.</p></li>
+    </ul>
+  </div>
+</section>
+
+<hr>
+
+<section class="band">
+  <h2>Where each stage lives in the code</h2>
+  <table class="stack">
+    <thead><tr><th>Stage</th><th>What it does</th><th>Main classes</th></tr></thead>
+    <tbody>
+      <tr><td>Import</td><td>Parse, replay, dedupe, store</td><td>GameController · GameImportService · PgnParser · GameReplayer</td></tr>
+      <tr><td>Queue</td><td>Create and run jobs</td><td>AnalysisJobService · AnalysisJobRunner</td></tr>
+      <tr><td>Engine</td><td>Talk to Stockfish over UCI</td><td>StockfishEngine · UciProcess</td></tr>
+      <tr><td>Analysis</td><td>Score and classify moves</td><td>GameAnalyzer · Classification · WinProbability</td></tr>
+      <tr><td>Profile update</td><td>Tags, puzzles, patterns</td><td>ProfileUpdatePipeline · IntelligenceService · PuzzleGenerator</td></tr>
+      <tr><td>Review</td><td>Explanations and lines</td><td>AnalysisQueryService · MoveExplainer · game-reviewer.tsx</td></tr>
+      <tr><td>Coach</td><td>Facts-only prompt to Claude</td><td>CoachContextBuilder · CoachService · AnthropicCoachClient</td></tr>
+      <tr><td>Insights</td><td>Weaknesses and their trends</td><td>IntelligenceQueryService · ProgressService · insights/page.tsx</td></tr>
+      <tr><td>Dashboard</td><td>Home page summary</td><td>DashboardService</td></tr>
+    </tbody>
+  </table>
+</section>
+</body>
+</html>

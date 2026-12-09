@@ -1,0 +1,63 @@
+server:
+  port: ${SERVER_PORT:8085}
+  # MVP has no authentication: bind to loopback only so the API (and the
+  # server-side LLM key) is never reachable from other machines.
+  address: ${SERVER_ADDRESS:127.0.0.1}
+
+spring:
+  application:
+    name: checkmate-ai
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/checkmate}
+    username: ${DB_USER:checkmate}
+    password: ${DB_PASSWORD:checkmate}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+checkmate:
+  engine:
+    # Absolute path to a Stockfish binary. Analysis is disabled (not faked) when unset.
+    path: ${STOCKFISH_PATH:}
+    threads: ${ENGINE_THREADS:2}
+    hash-mb: ${ENGINE_HASH_MB:64}
+    multi-pv: 3
+    pool-size: ${ENGINE_POOL_SIZE:1}
+    position-timeout-ms: 30000
+  analysis:
+    default-depth: ${ENGINE_DEPTH:16}
+    min-depth: 10
+    max-depth: 22
+    # Thresholds are expressed as win-probability points (0-100) lost by the mover.
+    inaccuracy-threshold: 5.0
+    mistake-threshold: 10.0
+    blunder-threshold: 15.0
+    # A position is critical when best and second-best moves differ by this many points.
+    critical-gap: 20.0
+  training:
+    verify-depth-bonus: 4
+    uniqueness-gap: 15.0
+    min-best-win: 30.0
+    max-solution-player-moves: 3
+  import:
+    max-games-per-file: 500
+  coach:
+    api-key: ${ANTHROPIC_API_KEY:}
+    model: ${COACH_MODEL:claude-opus-5-5}
+    max-tokens: 16000
+    history-messages: 12
+
+logging:
+  level:
+    com.checkmateai: INFO

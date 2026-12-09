@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: checkmate-postgres
+    environment:
+      POSTGRES_DB: checkmate
+      POSTGRES_USER: checkmate
+      POSTGRES_PASSWORD: checkmate
+    ports:
+      # Loopback only: local development database.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - checkmate-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U checkmate -d checkmate"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  checkmate-pgdata:
