@@ -177,6 +177,14 @@ export interface AnalysisJob {
   finishedAt: string | null;
 }
 
+/** Stockfish evaluation of one position, White's point of view. mate 0 = already checkmate (cp sign = winner). */
+export interface PositionEval {
+  cp: number | null;
+  mate: number | null;
+  bestMove: string | null;
+  depth: number;
+}
+
 export interface EngineStatus {
   available: boolean;
   name: string | null;
@@ -374,6 +382,9 @@ export interface CheckResult {
   opponentReplySan: string | null;
   solutionUci: string[] | null;
   solutionSan: string[] | null;
+  /** Solution followed by Stockfish's best continuation. */
+  lineUci: string[] | null;
+  lineSan: string[] | null;
 }
 
 export interface GameBucket {

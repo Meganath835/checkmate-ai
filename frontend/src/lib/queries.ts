@@ -4,8 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import type {
   Analysis, AnalysisJob, CheckResult, CoachStatus, Conversation, ConversationSummary, Dashboard, EngineStatus,
-  GameDetail, GamePage, GameSummary, ImportHistoryItem, ImportResult, IntelligenceProfile, PatternDetail, Profile,
-  Progress, Puzzle, PuzzleSummary, Settings, TrainingOverview,
+  GameDetail, GamePage, GameSummary, ImportHistoryItem, ImportResult, IntelligenceProfile, PatternDetail, PositionEval,
+  Profile, Progress, Puzzle, PuzzleSummary, Settings, TrainingOverview,
 } from "./types";
 
 export const keys = {
@@ -27,10 +27,11 @@ export const keys = {
   conversations: ["conversations"] as const,
   conversation: (id: number) => ["conversation", id] as const,
   engine: ["engine"] as const,
+  evaluation: (fen: string) => ["evaluation", fen] as const,
 };
 
 /** Everything derived from analysis; invalidated whenever games or analyses change. */
-const derivedKeys = [["dashboard"], ["games"], ["game"], ["analysis"], ["intelligence"], ["training"], ["deck"], ["progress"], ["pattern"]];
+const derivedKeys = [["dashboard"], ["games"], ["game"], ["analysis"], ["intelligence"], ["training"], ["deck"], ["puzzle"], ["progress"], ["pattern"]];
 
 export function useInvalidateDerived() {
   const qc = useQueryClient();
@@ -40,6 +41,18 @@ export function useInvalidateDerived() {
 export const useDashboard = () => useQuery({ queryKey: keys.dashboard, queryFn: () => api.get<Dashboard>("/dashboard") });
 export const useProfile = () => useQuery({ queryKey: keys.profile, queryFn: () => api.get<Profile>("/profile") });
 export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: () => api.get<Settings>("/settings") });
+/** Stockfish evaluation of any position; a position's score never changes, so results are cached for good. */
+export const useEvaluation = (fen: string | null) =>
+  useQuery({
+    queryKey: keys.evaluation(fen ?? ""),
+    queryFn: () => api.post<PositionEval>("/engine/evaluate", { fen }),
+    enabled: fen != null,
+    staleTime: Infinity,
+    gcTime: 30 * 60_000,
+    placeholderData: (previous) => previous, // keep the bar steady while the next position is evaluated
+    retry: 1,
+  });
+
 export const useEngineStatus = () =>
   useQuery({ queryKey: keys.engine, queryFn: () => api.get<EngineStatus>("/engine/status"), staleTime: 60_000 });
 

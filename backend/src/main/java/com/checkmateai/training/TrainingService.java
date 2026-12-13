@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.checkmateai.analysis.AnalysisQueryService;
 import com.checkmateai.chess.BoardInspector;
 import com.checkmateai.chess.SanCodec;
 import com.checkmateai.common.error.ApiException;
@@ -48,9 +49,17 @@ public class TrainingService {
 
     public enum CheckStatus { CONTINUE, SOLVED, INCORRECT }
 
+    /**
+     * {@code lineUci}/{@code lineSan} hold the solution followed by Stockfish's best continuation
+     * (from the stored analysis of that position), so the player can see how the idea plays out.
+     */
     public record CheckResult(CheckStatus status, String opponentReplyUci, String opponentReplySan,
-                              List<String> solutionUci, List<String> solutionSan) {
+                              List<String> solutionUci, List<String> solutionSan,
+                              List<String> lineUci, List<String> lineSan) {
     }
+
+    /** Most half-moves of the solution plus continuation shown to the player. */
+    static final int LINE_PLIES = 10;
 
     public record Recommendation(long patternId, String code, String title, String category, String confidence,
                                  String status, String advice, int puzzleCount, int puzzlesAttempted,
@@ -66,13 +75,15 @@ public class TrainingService {
     private final PuzzleAttemptRepository attempts;
     private final GameService games;
     private final IntelligenceQueryService intelligence;
+    private final AnalysisQueryService analysis;
 
     TrainingService(PuzzleRepository puzzles, PuzzleAttemptRepository attempts, GameService games,
-                    IntelligenceQueryService intelligence) {
+                    IntelligenceQueryService intelligence, AnalysisQueryService analysis) {
         this.puzzles = puzzles;
         this.attempts = attempts;
         this.games = games;
         this.intelligence = intelligence;
+        this.analysis = analysis;
     }
 
     @Transactional(readOnly = true)
@@ -176,23 +187,23 @@ public class TrainingService {
         boolean correct = played.equals(solution.get(last)) || deliversMate(z.getFen(), moves);
         if (!correct) {
             attempts.save(new PuzzleAttempt(z.getId(), playerId, false, false, String.join(" ", moves), request.timeMs()));
-            return new CheckResult(CheckStatus.INCORRECT, null, null, solution, solutionSan(z));
+            return answer(playerId, z, CheckStatus.INCORRECT);
         }
         boolean finished = moves.size() == solution.size() || deliversMate(z.getFen(), moves);
         if (finished) {
             attempts.save(new PuzzleAttempt(z.getId(), playerId, true, false, String.join(" ", moves), request.timeMs()));
-            return new CheckResult(CheckStatus.SOLVED, null, null, solution, solutionSan(z));
+            return answer(playerId, z, CheckStatus.SOLVED);
         }
         String reply = solution.get(moves.size());
         List<String> san = SanCodec.uciLineToSan(z.getFen(), solution.subList(0, moves.size() + 1), 99);
-        return new CheckResult(CheckStatus.CONTINUE, reply, san.get(san.size() - 1), null, null);
+        return new CheckResult(CheckStatus.CONTINUE, reply, san.get(san.size() - 1), null, null, null, null);
     }
 
     @Transactional
     public CheckResult reveal(long playerId, long puzzleId, Long timeMs) {
         Puzzle z = load(playerId, puzzleId);
         attempts.save(new PuzzleAttempt(z.getId(), playerId, false, true, "", timeMs));
-        return new CheckResult(CheckStatus.INCORRECT, null, null, z.solutionMoves(), solutionSan(z));
+        return answer(playerId, z, CheckStatus.INCORRECT);
     }
 
     private boolean deliversMate(String fen, List<String> moves) {
@@ -250,6 +261,35 @@ public class TrainingService {
 
     private static List<String> solutionSan(Puzzle z) {
         return SanCodec.uciLineToSan(z.getFen(), z.solutionMoves(), 99);
+    }
+
+    private CheckResult answer(long playerId, Puzzle z, CheckStatus status) {
+        List<String> lineUci = fullLine(z.solutionMoves(), storedBestLine(playerId, z));
+        List<String> lineSan = SanCodec.uciLineToSan(z.getFen(), lineUci, lineUci.size());
+        return new CheckResult(status, null, null, z.solutionMoves(), solutionSan(z),
+                lineUci.subList(0, lineSan.size()), lineSan);
+    }
+
+    /** Stockfish's stored best line for the puzzle position, or empty if the game's analysis is gone. */
+    private List<String> storedBestLine(long playerId, Puzzle z) {
+        return analysis.analyzedMoves(playerId, z.getGameId()).stream()
+                .filter(m -> m.ply() == z.getPly())
+                .findFirst()
+                .map(m -> m.evaluation().getBestLine())
+                .filter(line -> line != null && !line.isBlank())
+                .map(line -> List.of(line.trim().split("\\s+")))
+                .orElse(List.of());
+    }
+
+    /**
+     * The solution extended by the engine's continuation. The stored line is used only when it begins
+     * with the verified solution; otherwise the solution stands alone rather than mixing two analyses.
+     */
+    static List<String> fullLine(List<String> solution, List<String> engineLine) {
+        if (engineLine.size() > solution.size() && engineLine.subList(0, solution.size()).equals(solution)) {
+            return List.copyOf(engineLine.subList(0, Math.min(engineLine.size(), Math.max(LINE_PLIES, solution.size()))));
+        }
+        return solution;
     }
 
     private static String opponent(Game g) {

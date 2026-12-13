@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_POSITION } from "chess.js";
 import {
   ArrowLeft, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Cpu, Eye, Maximize2, MessageSquareText, Minimize2,
 } from "lucide-react";
@@ -98,7 +99,7 @@ export function GameReviewer({ gameId, focus = false, initialPly }: { gameId: nu
   const orientation = s.playerColor === "BLACK" ? "black" : "white";
   const current = ply > 0 ? moves[ply - 1] : null;
 
-  let fen = ply === 0 ? g.startFen ?? "start" : moves[ply - 1].fenAfter;
+  let fen = ply === 0 ? g.startFen ?? DEFAULT_POSITION : moves[ply - 1].fenAfter;
   const highlights: Record<string, string> = {};
   let arrows = engineArrow && nextBest && !variation ? uciToArrow(nextBest.bestMoveUci, "rgba(79,140,255,0.8)") : [];
   if (current) {
