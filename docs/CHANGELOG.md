@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0] — 2026-12-15 — Accounts
+
+### Added
+- **Accounts:** register, log in, log out and "who am I" endpoints (`/api/auth/*`); migration V4 (`app_user`, Spring Session tables).
+- **Security:** every `/api` endpoint except register/login/CSRF/engine status needs a login (JSON 401); HttpOnly `SameSite=Lax` session cookie stored in PostgreSQL, 7-day idle timeout, new session id at login; double-submit CSRF token on every change; BCrypt password hashes; same answer for unknown email and wrong password; 5 failed logins lock an email for 15 minutes.
+- **Per-user data:** `SessionPlayerProvider` scopes every request to the logged-in user's player; other users' ids answer 404. The first account takes over the existing pre-account profile and its data.
+- **Frontend:** login and sign-up pages; auth gate on every app and Focus page (returns to the requested page after login, same-site paths only); automatic CSRF header and retry; redirect to login when a session ends; account box with logout in the sidebar; cached data cleared on login/logout.
+- **Tests:** account flows over real HTTP (cookies, CSRF, lockout, takeover), single-player mode, and two-account isolation across games, analysis, patterns, puzzles and coach chats (72 backend tests).
+- `AUTH_ENABLED=false` keeps the old single local player mode; `SESSION_TIMEOUT`, `SESSION_COOKIE_SECURE` settings.
+
+### Not yet
+- Email verification, password reset, sign-in with Google.
+
 ## [0.1.0] — 2026-12-06 — MVP
 
 ### Added

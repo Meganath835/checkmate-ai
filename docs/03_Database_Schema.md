@@ -6,13 +6,22 @@ PostgreSQL 16, managed by Flyway (`backend/src/main/resources/db/migration`). Hi
 |---|---|
 | V1__initial_schema.sql | All tables below |
 | V2__seed_local_player.sql | Seeds the single local player and their settings |
+| V3__engine_lines.sql | `move_evaluation.engine_lines`: Stockfish's top 3 lines per position |
+| V4__auth.sql | Accounts (`app_user`) and login sessions (`spring_session`, `spring_session_attributes`) |
 
 ## Tables
+
+### Accounts
+| Table | Columns (key) | Notes |
+|---|---|---|
+| `app_user` | id, email, password_hash, **player_id** → profile, created_at, last_login_at | Email unique and stored lower-case (check constraint); password only as a BCrypt hash; `UNIQUE(player_id)`: one profile per account. The first account takes over the pre-account profile |
+| `spring_session` | primary_id, session_id, creation_time, last_access_time, max_inactive_interval, expiry_time, principal_name | Spring Session JDBC; expired rows are cleaned up by Spring Session |
+| `spring_session_attributes` | session_primary_id → spring_session, attribute_name, attribute_bytes | Holds the serialised login (user id, player id, email; no secrets) |
 
 ### Profile
 | Table | Columns (key) | Notes |
 |---|---|---|
-| `player_profile` | id, display_name, rating, rating_type, created_at, updated_at | One row in the MVP |
+| `player_profile` | id, display_name, rating, rating_type, created_at, updated_at | One per account (one in single-player mode) |
 | `player_alias` | id, player_id → profile, username | Unique on `(player_id, lower(username))`; used to detect the player's side |
 | `player_settings` | player_id (PK), explanation_level, coach_verbosity, analysis_depth, show_coordinates, auto_analyze | |
 

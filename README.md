@@ -8,15 +8,15 @@ Checkmate AI analyses a player's chess games with Stockfish, finds weaknesses th
 Upload PGN → Stockfish analysis → Player Intelligence Engine → AI Coach + Training → Progress
 ```
 
-> MVP scope: single local player, no authentication (see [docs/01_PRD.md](docs/01_PRD.md)).
-> The API binds to `127.0.0.1` only. Do not expose it publicly until authentication exists.
+> Accounts: each user registers and logs in; games, analysis, insights, puzzles and coach chats are private to their account.
+> The API still binds to `127.0.0.1` only. Before exposing it, serve it over HTTPS and set `SESSION_COOKIE_SECURE=true`.
 
 ## Stack
 
 | Layer | Technology |
 |---|---|
 | Frontend | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4, shadcn-style components (Radix), Lucide, Framer Motion, TanStack Query, react-chessboard, chess.js |
-| Backend | Java 21, Spring Boot 4.1, Spring Data JPA, Flyway, Bean Validation, Maven |
+| Backend | Java 21, Spring Boot 4.1, Spring Security, Spring Session JDBC, Spring Data JPA, Flyway, Bean Validation, Maven |
 | Database | PostgreSQL 16 (Docker) |
 | Chess | Stockfish 19 over UCI (separate process), chesslib for rules/SAN/FEN |
 | AI | Anthropic Claude via the official Java SDK, behind a provider-neutral interface |
@@ -46,9 +46,15 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:3100>. The app opens straight onto the dashboard.
+Open <http://localhost:3100> and **create an account**. Flyway creates the schema (including the account and session tables) on first start. See [.env.example](.env.example) for every setting.
 
-Flyway creates the schema and seeds the single local player profile on first start. See [.env.example](.env.example) for every setting.
+**Upgrading from the single-player version?** The first account you register takes over the existing player profile, so every game, analysis and puzzle you already had is kept. Register yourself first; later accounts start empty.
+
+**Accounts** (details in [docs/04_API.md](docs/04_API.md#accounts)):
+- Logins are HttpOnly session cookies stored in PostgreSQL, so they survive a backend restart. They expire after 7 days unused (`SESSION_TIMEOUT`).
+- Passwords are stored only as BCrypt hashes. 5 wrong passwords lock that email for 15 minutes.
+- Requests that change data carry a CSRF token; the frontend handles this automatically.
+- `AUTH_ENABLED=false` runs the old single local player mode with no login.
 
 ### Sample data (development only)
 
@@ -57,16 +63,16 @@ Flyway creates the schema and seeds the single local player profile on first sta
 ## Tests
 
 ```bash
-cd backend && mvn test           # 41 tests: unit + full-stack integration (Testcontainers PostgreSQL)
+cd backend && mvn test           # 72 tests: unit + full-stack integration (Testcontainers PostgreSQL)
 cd frontend && npm run typecheck && npm run lint && npm run build
 ```
 
-The integration test replaces Stockfish and the LLM with deterministic stubs, and asserts that the coach's prompt contains the stored engine facts.
+The integration tests replace Stockfish and the LLM with deterministic stubs. They check that the coach's prompt contains the stored engine facts, exercise registration, login, logout, CSRF and lockout over real HTTP, and prove that one account can't list, open, change, analyse, delete or train on another account's data.
 
 ## Project layout
 
 ```
-backend/    Spring Boot API (modules: profile, game, engine, analysis, intelligence, coach, training, progress, pipeline)
+backend/    Spring Boot API (modules: auth, profile, game, engine, analysis, intelligence, coach, training, progress, pipeline)
 frontend/   Next.js app (src/app routes, src/components, src/lib API client + query hooks)
 docs/       PRD, architecture, database, API, changelog, journal, status
 scripts/    development utilities (synthetic sample generator)

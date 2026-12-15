@@ -73,11 +73,19 @@ hr{border:0;border-top:1px solid var(--line);margin:0}
 
   <figure>
     <div class="scroll">
-    <svg class="flow" viewBox="0 0 1180 625" role="img" aria-label="Flowchart: uploading a PGN triggers import, an analysis queue, Stockfish analysis and a profile update, each writing to PostgreSQL; the game review, insights, training, coach and dashboard pages read from the database, and the coach also calls the Claude API.">
+    <svg class="flow" viewBox="0 0 1180 625" role="img" aria-label="Flowchart: after logging in, uploading a PGN triggers import, an analysis queue, Stockfish analysis and a profile update, each writing to PostgreSQL; the game review, insights, training, coach and dashboard pages read from the database, and the coach also calls the Claude API.">
       <defs>
         <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
         <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4f8cff"/></marker>
       </defs>
+
+      <!-- login (every request after this carries the session) -->
+      <rect class="ui" x="20" y="12" width="170" height="50" rx="9"/>
+      <text class="t" x="105" y="34" text-anchor="middle">Log in / Sign up</text>
+      <text class="s" x="105" y="51" text-anchor="middle">session cookie</text>
+      <line class="lnA" x1="105" y1="64" x2="105" y2="108" marker-end="url(#b)"/>
+      <text class="lbl" x="113" y="82">every request:</text>
+      <text class="lbl" x="113" y="95">your data only</text>
 
       <!-- Stockfish (external process) -->
       <rect class="ext" x="820" y="12" width="220" height="50" rx="9"/>
@@ -90,7 +98,7 @@ hr{border:0;border-top:1px solid var(--line);margin:0}
       <line class="ln" x1="1030" y1="108" x2="1030" y2="64" marker-start="url(#a)" marker-end="url(#a)"/>
       <text class="lbl" x="1038" y="90">verifies puzzles</text>
 
-      <text class="lane" x="20" y="96">Write path · runs automatically</text>
+      <text class="lane" x="262" y="96">Write path · runs automatically</text>
 
       <!-- write row -->
       <rect class="ui" x="20" y="110" width="170" height="86" rx="10"/>
@@ -143,6 +151,7 @@ hr{border:0;border-top:1px solid var(--line);margin:0}
       <text class="t" x="34" y="274">PostgreSQL 16</text>
       <text class="mi" x="105" y="304" text-anchor="middle">player_profile</text>
       <text class="m" x="105" y="321" text-anchor="middle">player_settings</text>
+      <text class="m" x="105" y="338" text-anchor="middle">app_user · sessions</text>
       <text class="mi" x="347" y="304" text-anchor="middle">game · game_move</text>
       <text class="m" x="347" y="321" text-anchor="middle">pgn_import</text>
       <text class="mi" x="589" y="304" text-anchor="middle">analysis_job</text>
@@ -199,7 +208,7 @@ hr{border:0;border-top:1px solid var(--line);margin:0}
       <text class="s" x="831" y="603" text-anchor="middle">only with an API key</text>
     </svg>
     </div>
-    <figcaption>Nothing after the upload needs a click: each stage starts the next through an application event once its data is committed. Pages never call Stockfish to show a game, they read stored results; the coach sends Claude only those stored facts.</figcaption>
+    <figcaption>Everything sits behind a login: each request carries your session, and every query is limited to your own player, so no one sees another account's games. Nothing after the upload needs a click: each stage starts the next through an application event once its data is committed. Pages never call Stockfish to show a game, they read stored results; the coach sends Claude only those stored facts.</figcaption>
     <div class="legend">
       <span><i class="sw" style="background:var(--accent-soft);border:1.5px solid var(--accent)"></i>What you see in the browser (Next.js, port 3100)</span>
       <span><i class="sw" style="background:var(--panel);border:1.2px solid var(--slate)"></i>Backend step (Spring Boot, port 8085)</span>
@@ -214,6 +223,7 @@ hr{border:0;border-top:1px solid var(--line);margin:0}
   <div>
     <h2>Write path, step by step</h2>
     <ol class="steps">
+      <li><b>Log in</b><p><code>POST /api/auth/register</code> or <code>/login</code> starts a session (an HttpOnly cookie stored in PostgreSQL). From then on every request is scoped to your player; changes also carry a CSRF token.</p></li>
       <li><b>Upload</b><p>The Import page sends a <code>.pgn</code> file (up to 5 MB, 500 games) and your username to <code>POST /api/imports</code>.</p></li>
       <li><b>Import and validate</b><p>Each game is parsed and every move replayed for legality; illegal games are rejected, duplicates skipped. The opening is named from the ECO book and your side is found from the username. Moves are saved with the position before and after each one, then a <code>GamesImported</code> event fires.</p></li>
       <li><b>Analysis queue</b><p>One <code>analysis_job</code> per new game. A single worker runs them in order and resumes interrupted jobs when the server restarts. Expect roughly 20–40 seconds per game.</p></li>

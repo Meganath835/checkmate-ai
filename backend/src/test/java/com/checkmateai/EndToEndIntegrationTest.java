@@ -1,6 +1,8 @@
 package com.checkmateai;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -15,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
@@ -23,12 +26,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -50,7 +56,6 @@ import com.jayway.jsonpath.JsonPath;
  * by deterministic stubs so the test is fast and reproducible.
  */
 @SpringBootTest
-@AutoConfigureMockMvc
 @Testcontainers
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class EndToEndIntegrationTest {
@@ -153,13 +158,35 @@ class EndToEndIntegrationTest {
             """;
 
     @Autowired
+    WebApplicationContext context;
+
+    /** Every request runs as the account registered once below, with a CSRF token. */
     MockMvc mvc;
+
+    static MockHttpSession session;
+
+    @BeforeEach
+    void loggedIn() throws Exception {
+        if (session == null) {
+            MockMvc anonymous = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+            MvcResult registered = anonymous.perform(post("/api/auth/register").with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"tester@example.com\",\"password\":\"correct-horse-battery\",\"displayName\":\"Tester\"}"))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            session = (MockHttpSession) registered.getRequest().getSession(false);
+        }
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity())
+                .defaultRequest(get("/").session(session).with(csrf()))
+                .build();
+    }
 
     @Test
     @Order(1)
-    void profileAndSettingsWorkWithoutAuthenticationAndValidateInput() throws Exception {
+    void profileAndSettingsWorkForTheLoggedInUserAndValidateInput() throws Exception {
+        // The first account took over the pre-account profile and renamed it.
         mvc.perform(get("/api/profile")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.displayName").value("Local Player"));
+                .andExpect(jsonPath("$.displayName").value("Tester"));
         mvc.perform(put("/api/profile").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"displayName\":\"Tester\",\"rating\":50,\"usernames\":[]}"))
                 .andExpect(status().isBadRequest())

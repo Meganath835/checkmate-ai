@@ -25,12 +25,63 @@ async function parse<T>(res: Response): Promise<T> {
   return body as T;
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let res: Response;
+// ---------------------------------------------------------------- accounts
+// The backend keeps the login in an HttpOnly session cookie that JavaScript never sees. Requests
+// that change data must also echo the readable XSRF-TOKEN cookie in this header (CSRF protection).
+const CSRF_COOKIE = "XSRF-TOKEN";
+const CSRF_HEADER = "X-XSRF-TOKEN";
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+function readCsrfCookie(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.split("; ").find((c) => c.startsWith(CSRF_COOKIE + "="));
+  return match ? decodeURIComponent(match.slice(CSRF_COOKIE.length + 1)) : null;
+}
+
+/** The current CSRF token, fetching one first if the cookie isn't there yet (first visit, or just after login). */
+async function csrfToken(forceRefresh = false): Promise<string | null> {
+  const existing = forceRefresh ? null : readCsrfCookie();
+  if (existing) return existing;
   try {
-    res = await fetch(`/api${path}`, init);
+    const res = await fetch("/api/auth/csrf");
+    if (res.ok) return ((await res.json()) as { token: string }).token;
+  } catch {
+    // backend down: the real request below reports it
+  }
+  return readCsrfCookie();
+}
+
+type UnauthorizedListener = () => void;
+let onUnauthorized: UnauthorizedListener | null = null;
+
+/** Called when the login is gone (expired or logged out elsewhere). The app sends the user to /login. */
+export function setUnauthorizedListener(listener: UnauthorizedListener | null) {
+  onUnauthorized = listener;
+}
+
+async function send(path: string, init: RequestInit | undefined, refreshCsrf: boolean): Promise<Response> {
+  const method = (init?.method ?? "GET").toUpperCase();
+  const headers = new Headers(init?.headers);
+  if (!SAFE_METHODS.has(method)) {
+    const token = await csrfToken(refreshCsrf);
+    if (token) headers.set(CSRF_HEADER, token);
+  }
+  try {
+    return await fetch(`/api${path}`, { ...init, headers, credentials: "same-origin" });
   } catch {
     throw new ApiError(0, "NETWORK", "Cannot reach the Checkmate AI backend. Is it running?");
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res = await send(path, init, false);
+  if (res.status === 403) {
+    // A stale CSRF token (e.g. rotated at login in another tab): fetch a fresh one and try once more.
+    const body = await res.clone().json().catch(() => null);
+    if (body?.code === "CSRF_INVALID") res = await send(path, init, true);
+  }
+  if (res.status === 401 && !path.startsWith("/auth/")) {
+    onUnauthorized?.();
   }
   if (res.status === 500 || res.status === 502 || res.status === 503 || res.status === 504) {
     // Next's proxy returns non-JSON errors when the backend is down

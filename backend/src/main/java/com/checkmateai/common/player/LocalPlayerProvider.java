@@ -1,13 +1,16 @@
 package com.checkmateai.common.player;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * MVP implementation: a single local player profile, seeded by migration V2.
- * The id is looked up once and cached.
+ * Single-player mode ({@code checkmate.auth.enabled=false}): one local player profile, seeded by
+ * migration V2, owns all data and nobody logs in. The id is looked up once and cached. With
+ * accounts enabled, {@code SessionPlayerProvider} is used instead.
  */
 @Component
+@ConditionalOnProperty(prefix = "checkmate.auth", name = "enabled", havingValue = "false")
 public class LocalPlayerProvider implements CurrentPlayerProvider {
 
     private final JdbcTemplate jdbc;

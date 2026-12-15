@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import type {
-  Analysis, AnalysisJob, CheckResult, CoachStatus, Conversation, ConversationSummary, Dashboard, EngineStatus,
+  Account, Analysis, AnalysisJob, CheckResult, CoachStatus, Conversation, ConversationSummary, Dashboard, EngineStatus,
   GameDetail, GamePage, GameSummary, ImportHistoryItem, ImportResult, IntelligenceProfile, PatternDetail, PositionEval,
   Profile, Progress, Puzzle, PuzzleSummary, Settings, TrainingOverview,
 } from "./types";
@@ -28,6 +28,7 @@ export const keys = {
   conversation: (id: number) => ["conversation", id] as const,
   engine: ["engine"] as const,
   evaluation: (fen: string) => ["evaluation", fen] as const,
+  me: ["me"] as const,
 };
 
 /** Everything derived from analysis; invalidated whenever games or analyses change. */
@@ -236,5 +237,47 @@ export function useSendCoachMessage(conversationId: number | null) {
       qc.invalidateQueries({ queryKey: keys.conversation(conversationId ?? 0) });
       qc.invalidateQueries({ queryKey: keys.conversations });
     },
+  });
+}
+
+// ---------------------------------------------------------------- accounts
+
+/**
+ * The logged-in account. Errors with 401 when nobody is logged in, and with 404 when the backend
+ * runs without accounts (AUTH_ENABLED=false, single local player).
+ */
+export const useMe = () =>
+  useQuery({ queryKey: keys.me, queryFn: () => api.get<Account>("/auth/me"), retry: false, staleTime: Infinity });
+
+/** After login, register or logout every cached answer belonged to someone else: drop them all. */
+function useStartFresh() {
+  const qc = useQueryClient();
+  return (account: Account | null) => {
+    qc.clear();
+    if (account) qc.setQueryData(keys.me, account);
+  };
+}
+
+export function useLogin() {
+  const startFresh = useStartFresh();
+  return useMutation({
+    mutationFn: (body: { email: string; password: string }) => api.post<Account>("/auth/login", body),
+    onSuccess: (account) => startFresh(account),
+  });
+}
+
+export function useRegister() {
+  const startFresh = useStartFresh();
+  return useMutation({
+    mutationFn: (body: { email: string; password: string; displayName: string }) => api.post<Account>("/auth/register", body),
+    onSuccess: (account) => startFresh(account),
+  });
+}
+
+export function useLogout() {
+  const startFresh = useStartFresh();
+  return useMutation({
+    mutationFn: () => api.post<void>("/auth/logout"),
+    onSettled: () => startFresh(null),
   });
 }

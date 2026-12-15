@@ -3,6 +3,15 @@ server:
   # MVP has no authentication: bind to loopback only so the API (and the
   # server-side LLM key) is never reachable from other machines.
   address: ${SERVER_ADDRESS:127.0.0.1}
+  servlet:
+    session:
+      timeout: ${SESSION_TIMEOUT:7d}
+      cookie:
+        name: CHECKMATE_SESSION
+        http-only: true
+        same-site: lax
+        # Set to true once the app is served over HTTPS.
+        secure: ${SESSION_COOKIE_SECURE:false}
 
 spring:
   application:
@@ -25,8 +34,19 @@ spring:
     multipart:
       max-file-size: 5MB
       max-request-size: 6MB
+  session:
+    # Login sessions live in PostgreSQL; Flyway (V4) owns the tables.
+    timeout: ${SESSION_TIMEOUT:7d}
+    jdbc:
+      initialize-schema: never
 
 checkmate:
+  auth:
+    # true: every /api endpoint except register/login needs a logged-in user.
+    # false: the old single local player mode, with no login (until the frontend has login pages).
+    enabled: ${AUTH_ENABLED:true}
+    max-failed-logins: 5
+    lockout-minutes: 15
   engine:
     # Absolute path to a Stockfish binary. Analysis is disabled (not faked) when unset.
     path: ${STOCKFISH_PATH:}

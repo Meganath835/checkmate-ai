@@ -2,13 +2,13 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  BrainCircuit, Crown, Dumbbell, LayoutDashboard, ListChecks, Loader2, Menu, MessageSquareText, Settings,
+  BrainCircuit, Crown, Dumbbell, LayoutDashboard, ListChecks, Loader2, LogOut, Menu, MessageSquareText, Settings,
   Upload, X,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useActiveJobs, useInvalidateDerived } from "@/lib/queries";
+import { useActiveJobs, useInvalidateDerived, useLogout, useMe } from "@/lib/queries";
 import { cn } from "@/lib/format";
 
 const nav = [
@@ -77,6 +77,36 @@ function AnalysisIndicator() {
   );
 }
 
+/** Who is logged in, and the way out. Hidden when the backend runs without accounts. */
+function AccountBox() {
+  const { data: me } = useMe();
+  const logout = useLogout();
+  const router = useRouter();
+  if (!me) return null;
+  const initial = (me.displayName.trim()[0] ?? me.email[0] ?? "?").toUpperCase();
+  return (
+    <div className="flex items-center gap-2.5 rounded-lg border border-border bg-bg px-2.5 py-2">
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent" aria-hidden>
+        {initial}
+      </div>
+      <div className="min-w-0 flex-1 leading-tight">
+        <p className="truncate text-sm font-medium">{me.displayName}</p>
+        <p className="truncate text-[11px] text-subtle" title={me.email}>{me.email}</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => logout.mutate(undefined, { onSettled: () => router.replace("/login") })}
+        disabled={logout.isPending}
+        className="rounded-md p-1.5 text-muted hover:bg-elevated hover:text-fg disabled:opacity-50"
+        aria-label="Log out"
+        title="Log out"
+      >
+        {logout.isPending ? <Loader2 className="size-4 animate-spin" /> : <LogOut className="size-4" />}
+      </button>
+    </div>
+  );
+}
+
 function Brand() {
   return (
     <Link href="/" className="flex items-center gap-2.5 px-2">
@@ -101,8 +131,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="sticky top-0 hidden h-screen flex-col gap-6 border-r border-border bg-bg px-3 py-5 lg:flex">
         <Brand />
         <NavLinks />
-        <div className="mt-auto">
+        <div className="mt-auto space-y-3">
           <AnalysisIndicator />
+          <AccountBox />
         </div>
       </aside>
 
@@ -128,8 +159,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="fixed inset-x-0 top-14 z-20 border-b border-border bg-bg px-3 py-3 lg:hidden"
           >
             <NavLinks onNavigate={() => setOpen(false)} />
-            <div className="mt-3">
+            <div className="mt-3 space-y-3">
               <AnalysisIndicator />
+              <AccountBox />
             </div>
           </motion.div>
         )}

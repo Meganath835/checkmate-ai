@@ -177,6 +177,13 @@ export interface AnalysisJob {
   finishedAt: string | null;
 }
 
+/** The logged-in account (GET /api/auth/me). */
+export interface Account {
+  email: string;
+  displayName: string;
+  playerId: number;
+}
+
 /** Stockfish evaluation of one position, White's point of view. mate 0 = already checkmate (cp sign = winner). */
 export interface PositionEval {
   cp: number | null;

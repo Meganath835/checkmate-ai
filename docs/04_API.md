@@ -2,7 +2,25 @@
 
 Base path `/api` (backend `127.0.0.1:8085`, proxied by the frontend at `localhost:3100/api`). JSON everywhere except the upload.
 
-**Errors** always use one envelope: `{ "status", "code", "message", "details": [], "timestamp" }`. Common codes: `VALIDATION_FAILED`, `NOT_FOUND`, `NOT_ANALYZED`, `INVALID_FILE_TYPE`, `EMPTY_FILE`, `NO_GAMES_FOUND`, `TOO_MANY_GAMES`, `FILE_TOO_LARGE`, `ENGINE_UNAVAILABLE`, `INVALID_MOVES`, `COACH_NOT_CONFIGURED`, `COACH_AUTH_FAILED`, `COACH_RATE_LIMITED`, `COACH_PROVIDER_ERROR`, `COACH_DECLINED`.
+**Errors** always use one envelope: `{ "status", "code", "message", "details": [], "timestamp" }`. Common codes: `UNAUTHENTICATED` (401), `CSRF_INVALID` (403), `INVALID_CREDENTIALS` (401), `TOO_MANY_ATTEMPTS` (429), `EMAIL_TAKEN` (409), `VALIDATION_FAILED`, `NOT_FOUND`, `NOT_ANALYZED`, `INVALID_FILE_TYPE`, `EMPTY_FILE`, `NO_GAMES_FOUND`, `TOO_MANY_GAMES`, `FILE_TOO_LARGE`, `ENGINE_UNAVAILABLE`, `INVALID_MOVES`, `COACH_NOT_CONFIGURED`, `COACH_AUTH_FAILED`, `COACH_RATE_LIMITED`, `COACH_PROVIDER_ERROR`, `COACH_DECLINED`.
+
+## Accounts
+
+Every endpoint below needs a logged-in session **except** `POST /auth/register`, `POST /auth/login`, `GET /auth/csrf` and `GET /engine/status`. Without one the answer is `401 UNAUTHENTICATED`. Every query is scoped to the logged-in user's player: another user's ids answer `404`, exactly like ids that don't exist.
+
+- **Session:** an HttpOnly, `SameSite=Lax` cookie `CHECKMATE_SESSION`, stored in PostgreSQL (`spring_session`), expiring after `SESSION_TIMEOUT` (default 7 days) without use. The id changes at login.
+- **CSRF:** every `POST`/`PUT`/`PATCH`/`DELETE` must send the value of the readable `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header, otherwise `403 CSRF_INVALID`. The token is replaced at login and logout; `GET /auth/csrf` returns a fresh one.
+- **Single-player mode:** with `AUTH_ENABLED=false` nothing needs a login, there is no CSRF check, and the `/auth/*` endpoints don't exist (404). One local player owns all data, as before accounts.
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| POST | `/auth/register` | `{email, password (8–72 bytes), displayName (≤80)}` | `{email, displayName, playerId}` (201) and logs in; `409 EMAIL_TAKEN`. The first account takes over the profile that existed before accounts, with its data |
+| POST | `/auth/login` | `{email, password}` | `{email, displayName, playerId}`; `401 INVALID_CREDENTIALS` (same answer for unknown email and wrong password); `429 TOO_MANY_ATTEMPTS` after 5 failures for that email, for 15 minutes |
+| POST | `/auth/logout` | | 204 |
+| GET | `/auth/me` | | `{email, displayName, playerId}` or 401 |
+| GET | `/auth/csrf` | | `{headerName, token}` |
+
+Emails are trimmed and compared case-insensitively. Passwords are stored only as BCrypt hashes.
 
 ## Profile & settings
 | Method | Path | Body / params | Returns |
@@ -27,7 +45,8 @@ Base path `/api` (backend `127.0.0.1:8085`, proxied by the frontend at `localhos
 ## Engine & analysis
 | Method | Path | Body / params | Returns |
 |---|---|---|---|
-| GET | `/engine/status` | | `{available, name, message}` |
+| GET | `/engine/status` | | `{available, name, message}` (no login needed) |
+| POST | `/engine/evaluate` | `{fen}` | `{cp, mate, bestMove, depth}` from White's point of view, depth 14; `400 INVALID_FEN` |
 | POST | `/analysis/jobs` | `{gameIds[], force}` | `{queued, skipped, jobIds[]}` (503 `ENGINE_UNAVAILABLE` without Stockfish) |
 | POST | `/analysis/jobs/pending` | | queue every unanalysed game |
 | GET | `/analysis/jobs` | `active=true\|false` | jobs with progress |
@@ -47,8 +66,8 @@ Base path `/api` (backend `127.0.0.1:8085`, proxied by the frontend at `localhos
 | GET | `/training/overview` | | totals, solve rate, due count, next puzzle, recommendations per weakness |
 | GET | `/training/puzzles` | `pattern?`, `theme?=TACTICAL\|POSITIONAL` | prioritised deck |
 | GET | `/training/puzzles/{id}` | | puzzle **without** its solution |
-| POST | `/training/puzzles/{id}/check` | `{moves: uci[] (line so far, ends on your move), timeMs}` | `{status: CONTINUE\|SOLVED\|INCORRECT, opponentReplyUci?, solutionSan? (when finished)}` |
-| POST | `/training/puzzles/{id}/reveal` | `{timeMs}` | solution; records a failed attempt |
+| POST | `/training/puzzles/{id}/check` | `{moves: uci[] (line so far, ends on your move), timeMs}` | `{status: CONTINUE\|SOLVED\|INCORRECT, opponentReplyUci?, solutionUci/San?, lineUci/San?}`; when finished, `line*` is the solution followed by Stockfish's best continuation (up to 10 half-moves) |
+| POST | `/training/puzzles/{id}/reveal` | `{timeMs}` | same as a finished check; records a failed attempt |
 
 ## Coach
 | Method | Path | Body | Returns |
