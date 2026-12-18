@@ -16,6 +16,10 @@ server:
 spring:
   application:
     name: checkmate-ai
+  config:
+    # Optional local secrets file (git-ignored), in the project root. Real environment
+    # variables still win over it. Works whether the backend starts from backend/ or the root.
+    import: "optional:file:../.env[.properties],optional:file:.env[.properties]"
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5433/checkmate}
     username: ${DB_USER:checkmate}
@@ -32,8 +36,9 @@ spring:
     enabled: true
   servlet:
     multipart:
-      max-file-size: 5MB
-      max-request-size: 6MB
+      # Phone photos of scoresheets can be several MB.
+      max-file-size: 10MB
+      max-request-size: 11MB
   session:
     # Login sessions live in PostgreSQL; Flyway (V4) owns the tables.
     timeout: ${SESSION_TIMEOUT:7d}
@@ -72,6 +77,16 @@ checkmate:
     max-solution-player-moves: 3
   import:
     max-games-per-file: 500
+  scoresheet:
+    # Google Gemini reads photographed scoresheets. Without a key, scanning shows "not configured".
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemini-3.5-flash}
+    base-url: https://generativelanguage.googleapis.com/v1beta
+    # Gemini typically needs 30-90 s for a handwritten sheet (it reasons before answering).
+    timeout-seconds: ${SCAN_TIMEOUT_SECONDS:180}
+    max-image-mb: 10
+    # Each scan is a paid API call: cap it per player.
+    max-scans-per-hour: ${SCAN_MAX_PER_HOUR:30}
   coach:
     api-key: ${ANTHROPIC_API_KEY:}
     model: ${COACH_MODEL:claude-opus-5-5}

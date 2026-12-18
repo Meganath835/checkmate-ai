@@ -58,7 +58,7 @@ import com.jayway.jsonpath.JsonPath;
 @SpringBootTest
 @Testcontainers
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-class EndToEndIntegrationTest {
+public class EndToEndIntegrationTest {
 
     @Container
     @ServiceConnection
@@ -67,7 +67,7 @@ class EndToEndIntegrationTest {
     static final AtomicReference<String> lastSystemPrompt = new AtomicReference<>();
 
     @TestConfiguration
-    static class Stubs {
+    public static class Stubs {
 
         /** Material-count "engine": deterministic, legal, and clearly not Stockfish. */
         @Bean

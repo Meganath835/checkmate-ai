@@ -5,8 +5,10 @@
 Checkmate AI analyses a player's chess games with Stockfish, finds weaknesses that recur across many games, explains them through an AI coach grounded in the engine data, builds a personal puzzle deck from the player's own positions, and tracks whether the weaknesses are fading.
 
 ```
-Upload PGN → Stockfish analysis → Player Intelligence Engine → AI Coach + Training → Progress
+Upload PGN or scan a scoresheet → Stockfish analysis → Player Intelligence Engine → AI Coach + Training → Progress
 ```
+
+> Scoresheets: photograph a handwritten scoresheet (Import → Scan scoresheet). Google Gemini reads it, chess rules fix misreads, and you confirm anything unclear before it's imported. Needs `GEMINI_API_KEY`; the photo is sent to Google and not stored.
 
 > Accounts: each user registers and logs in; games, analysis, insights, puzzles and coach chats are private to their account.
 > The API still binds to `127.0.0.1` only. Before exposing it, serve it over HTTPS and set `SESSION_COOKIE_SECURE=true`.
@@ -34,13 +36,16 @@ Upload PGN → Stockfish analysis → Player Intelligence Engine → AI Coach + 
 # 1. Database
 docker compose up -d
 
-# 2. Backend (port 8085)
+# 2. Settings: copy .env.example to .env (project root, git-ignored) and fill in
+#    STOCKFISH_PATH (forward slashes on Windows), plus the optional keys:
+#    ANTHROPIC_API_KEY (AI coach), GEMINI_API_KEY (scoresheet scanning).
+#    Environment variables still work and take priority over .env.
+
+# 3. Backend (port 8085)
 cd backend
-export STOCKFISH_PATH=/absolute/path/to/stockfish        # PowerShell: $env:STOCKFISH_PATH="C:\...\stockfish.exe"
-export ANTHROPIC_API_KEY=...                             # optional: enables the AI coach
 mvn spring-boot:run
 
-# 3. Frontend (port 3100)
+# 4. Frontend (port 3100)
 cd ../frontend
 npm install
 npm run dev
@@ -63,7 +68,7 @@ Open <http://localhost:3100> and **create an account**. Flyway creates the schem
 ## Tests
 
 ```bash
-cd backend && mvn test           # 72 tests: unit + full-stack integration (Testcontainers PostgreSQL)
+cd backend && mvn test           # 97 tests: unit + full-stack integration (Testcontainers PostgreSQL)
 cd frontend && npm run typecheck && npm run lint && npm run build
 ```
 

@@ -455,3 +455,52 @@ export interface Dashboard {
   engine: EngineStatus;
   coach: CoachStatus;
 }
+
+// ---------------------------------------------------------------- scoresheet scanning
+export type ScanMoveStatus = "OK" | "CORRECTED" | "UNCLEAR" | "UNCHECKED";
+
+export interface ScanStatus {
+  configured: boolean;
+  provider: string;
+  model: string;
+  maxImageMb: number;
+}
+
+export interface ScanHeaders {
+  white: string;
+  black: string;
+  event: string;
+  date: string;
+  result: string;
+}
+
+export interface ScanMove {
+  ply: number;
+  moveNumber: number;
+  side: "white" | "black";
+  /** What was written on the sheet. */
+  read: string;
+  /** The legal move used (null when nothing legal fits, or not checked yet). */
+  san: string | null;
+  uci: string | null;
+  fenBefore: string | null;
+  status: ScanMoveStatus;
+  candidates: string[];
+  note: string | null;
+}
+
+export interface ScanDraft {
+  headers: ScanHeaders;
+  moves: ScanMove[];
+  counts: { ok: number; corrected: number; unclear: number; unchecked: number };
+  complete: boolean;
+  pgn: string;
+  provider: string;
+  model: string;
+}
+
+/** A half-move as sent back for re-checking; unclear keeps an unconfirmed move flagged. */
+export interface ScanMoveInput {
+  text: string;
+  unclear: boolean;
+}

@@ -33,6 +33,9 @@ import jakarta.validation.Valid;
 @RequestMapping("/api")
 public class GameController {
 
+    /** The servlet allows 10 MB uploads for scoresheet photos; PGN files keep their 5 MB limit. */
+    private static final long MAX_PGN_BYTES = 5L * 1024 * 1024;
+
     private final GameImportService importService;
     private final GameQueryService queries;
     private final GameService gameService;
@@ -50,6 +53,9 @@ public class GameController {
     @ResponseStatus(HttpStatus.CREATED)
     public ImportResult importPgn(@RequestPart("file") MultipartFile file,
                                   @RequestParam(value = "username", required = false) String username) {
+        if (file.getSize() > MAX_PGN_BYTES) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "PGN files are limited to 5 MB");
+        }
         if (username != null && username.length() > 80) {
             throw ApiException.badRequest("VALIDATION_FAILED", "username must be at most 80 characters");
         }

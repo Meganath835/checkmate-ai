@@ -42,6 +42,25 @@ Emails are trimmed and compared case-insensitively. Passwords are stored only as
 
 `GameSummary` includes `analysisStatus` (NONE/QUEUED/RUNNING/DONE/FAILED), `playerAccuracy`, and the player's `inaccuracies`, `mistakes` and `blunders`.
 
+## Scoresheet scanning
+A photo of a handwritten scoresheet is read by a vision model (Google Gemini by default, behind the `ScoresheetReader` interface), checked move by move against the rules of chess, and returned as a **draft**: nothing is saved. The confirmed `pgn` is then sent to `POST /imports` like any other game. The photo is not stored.
+
+| Method | Path | Body / params | Returns |
+|---|---|---|---|
+| GET | `/scoresheets/status` | | `{configured, provider, model, maxImageMb}` (never the key) |
+| POST | `/scoresheets/read` | multipart `file`: JPG, PNG, WEBP or HEIC photo ≤10 MB (type checked from the bytes) | `Draft` |
+| POST | `/scoresheets/validate` | `{headers?, moves: [{text, unclear}] (≤600)}`: the player's edited move list; `unclear: true` keeps an unconfirmed move flagged | `Draft` |
+
+`Draft` = `{headers: {white, black, event, date, result}, moves[], counts: {ok, corrected, unclear, unchecked}, complete, pgn, provider, model}`.
+Each move: `{ply, moveNumber, side, read, san, uci, fenBefore, status, candidates[], note}` where `status` is
+- `OK`: legal as written (long algebraic like `e2-e4`, `0-0` and lowercase piece letters are accepted);
+- `CORRECTED`: not legal as read, but exactly one legal move looks like it (handwriting look-alikes such as 6/b, 1/l, 5/S cost less); that move is used;
+- `UNCLEAR`: several legal moves look alike, the piece is ambiguous (`Nd2` when both knights can go), the reader was unsure, or nothing legal is close (`san` is then null); `candidates` holds up to 3 suggestions;
+- `UNCHECKED`: comes after a move that could not be resolved (or after checkmate), so it can't be checked yet.
+
+`complete` is true when every move is OK or CORRECTED; `pgn` then holds the whole game, otherwise the moves up to the first unresolved one.
+Errors: `SCAN_NOT_CONFIGURED` (503, no `GEMINI_API_KEY`), `UNSUPPORTED_IMAGE` (415), `FILE_TOO_LARGE` (413), `NOT_A_SCORESHEET` (422), `SCAN_LIMIT_REACHED` (429, `SCAN_MAX_PER_HOUR` per player, default 30), `SCAN_RATE_LIMITED` (429, Gemini quota), `SCAN_AUTH_FAILED` / `SCAN_MODEL_NOT_FOUND` (503), `SCAN_TIMEOUT` (504), `SCAN_DECLINED` / `SCAN_INCOMPLETE` (422), `SCAN_PROVIDER_ERROR` / `SCAN_UNREACHABLE` (502).
+
 ## Engine & analysis
 | Method | Path | Body / params | Returns |
 |---|---|---|---|

@@ -1,13 +1,16 @@
 "use client";
 
-import { CheckCircle2, FileUp, History, Loader2 } from "lucide-react";
+import { CheckCircle2, FileUp, History, Loader2, ScanLine } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { ScoresheetScanner } from "@/components/scoresheet/scoresheet-scanner";
 import { PageHeader, SectionTitle } from "@/components/shared/page";
 import { InlineError } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/form";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn, formatRelative } from "@/lib/format";
 import { useEnqueueAnalysis, useImportHistory, useImportPgn, useProfile, useSettings } from "@/lib/queries";
 import type { ImportResult } from "@/lib/types";
@@ -15,6 +18,13 @@ import type { ImportResult } from "@/lib/types";
 const MAX_BYTES = 5 * 1024 * 1024;
 
 export default function ImportPage() {
+  // useSearchParams needs a Suspense boundary in Next.js.
+  return <Suspense><ImportPageContent /></Suspense>;
+}
+
+function ImportPageContent() {
+  // /import?tab=scan opens the scoresheet scanner directly.
+  const initialTab = useSearchParams().get("tab") === "scan" ? "scan" : "pgn";
   const profile = useProfile();
   const settings = useSettings();
   const history = useImportHistory();
@@ -51,8 +61,15 @@ export default function ImportPage() {
     <>
       <PageHeader
         title="Import games"
-        description="Upload a PGN file with one or many games. Checkmate AI validates every move, skips duplicates and extracts players, ratings, dates, results, openings and clock times when available."
+        description="Upload a PGN file with one or many games, or scan a handwritten scoresheet from an over-the-board game. Every move is checked against the rules of chess before it's saved."
       />
+      <Tabs defaultValue={initialTab}>
+        <TabsList className="mb-6">
+          <TabsTrigger value="pgn"><FileUp className="mr-1.5 inline size-3.5" />PGN file</TabsTrigger>
+          <TabsTrigger value="scan"><ScanLine className="mr-1.5 inline size-3.5" />Scan scoresheet</TabsTrigger>
+        </TabsList>
+        <TabsContent value="scan"><ScoresheetScanner /></TabsContent>
+        <TabsContent value="pgn">
       <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
         <Card>
           <CardContent className="space-y-5">
@@ -155,6 +172,8 @@ export default function ImportPage() {
           </Card>
         </section>
       </div>
+        </TabsContent>
+      </Tabs>
     </>
   );
 }

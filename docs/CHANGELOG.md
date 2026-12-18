@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased] — Scoresheet scanning
+
+### Added
+- **Scoresheet reading:** `POST /api/scoresheets/read` takes a photo of a handwritten scoresheet; Google Gemini transcribes it into structured JSON (players, event, date, result, numbered rows, per-move "unsure" flags) without correcting anything. Provider-neutral `ScoresheetReader` interface, so another model (Claude, a local Qwen-VL) can be swapped in.
+- **Chess-rule correction (`MoveCorrector`):** replays the game and marks each move OK / CORRECTED / UNCLEAR / UNCHECKED, with up to 3 legal suggestions; handwriting-aware edit distance; accepts long algebraic, `0-0`, figurines and lowercase piece letters; flags under-specified moves and moves after checkmate.
+- `POST /api/scoresheets/validate` re-checks an edited move list; `GET /api/scoresheets/status`.
+- **Safety:** image type checked from the bytes (JPG/PNG/WEBP/HEIC), 10 MB limit, 90 s timeout, per-player hourly scan cap (`SCAN_MAX_PER_HOUR`), API key sent in a header and never returned, photo never stored, clear error codes for every Gemini failure.
+- **Settings:** `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-3.5-flash`), `SCAN_MAX_PER_HOUR`. The backend now also reads an optional, git-ignored `.env` file in the project root (real environment variables still win).
+- **Tests:** correction rules, Gemini request/response handling against a local fake server, and the full photo → draft → PGN import flow with accounts on (97 backend tests).
+
+- **Review screen (Import → Scan scoresheet):** upload or take a photo (privacy note: the photo goes to Gemini and isn't stored); the photo sits beside the move list for comparison (with zoom); moves are coloured by status (yellow auto-corrected with the original reading, red to check, grey not yet checked); the first red move is opened automatically; fix a move by accepting a suggestion, typing it, or dragging a piece on a board showing the position before it (suggestions drawn as arrows); insert, delete, or add a missing last move; edit players, event, date and result; choose your side (pre-selected when a name matches your profile). Every edit is re-checked by the server and unconfirmed moves stay flagged. Import is enabled only when every move is legal; it then goes through the normal PGN import, sets your side, and analysis starts. Re-importing the same game reports it as already in the library.
+- `/import?tab=scan` opens the scanner directly.
+
+### Changed
+- Upload limit raised to 10 MB for photos; PGN files keep their 5 MB limit.
+
 ## [0.2.0] — 2026-12-15 — Accounts
 
 ### Added

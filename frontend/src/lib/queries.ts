@@ -5,7 +5,8 @@ import { api } from "./api";
 import type {
   Account, Analysis, AnalysisJob, CheckResult, CoachStatus, Conversation, ConversationSummary, Dashboard, EngineStatus,
   GameDetail, GamePage, GameSummary, ImportHistoryItem, ImportResult, IntelligenceProfile, PatternDetail, PositionEval,
-  Profile, Progress, Puzzle, PuzzleSummary, Settings, TrainingOverview,
+  Profile, Progress, Puzzle, PuzzleSummary, ScanDraft, ScanHeaders, ScanMoveInput, ScanStatus, Settings,
+  TrainingOverview,
 } from "./types";
 
 export const keys = {
@@ -146,6 +147,29 @@ export function useEnqueueAnalysis() {
       qc.invalidateQueries({ queryKey: keys.jobs });
       invalidate();
     },
+  });
+}
+
+// ---------------------------------------------------------------- scoresheet scanning
+export const useScanStatus = () =>
+  useQuery({ queryKey: ["scan-status"], queryFn: () => api.get<ScanStatus>("/scoresheets/status"), staleTime: 60_000 });
+
+/** Sends a scoresheet photo to be read. Nothing is saved until the confirmed PGN is imported. */
+export function useScanScoresheet() {
+  return useMutation({
+    mutationFn: (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return api.upload<ScanDraft>("/scoresheets/read", form);
+    },
+  });
+}
+
+/** Re-checks the player's edited move list against the rules of chess. */
+export function useValidateScoresheet() {
+  return useMutation({
+    mutationFn: (body: { headers: ScanHeaders; moves: ScanMoveInput[] }) =>
+      api.post<ScanDraft>("/scoresheets/validate", body),
   });
 }
 
