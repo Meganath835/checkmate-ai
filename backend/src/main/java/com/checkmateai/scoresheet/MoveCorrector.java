@@ -55,7 +55,7 @@ public final class MoveCorrector {
 
     /** Characters handwriting readers commonly mix up. Substituting within a group costs half. */
     private static final List<String> CONFUSABLE = List.of(
-            "1lI7", "5S", "6bG", "8B3", "0Oo", "2Zz", "9gq", "ad", "ce", "hbnk", "NHM", "KRX", "ft", "4h");
+            "1lI7", "5Ss", "6bG", "8B3", "0Oo", "2Zz", "9gq", "ad", "ce", "hbnk", "NHM", "KRX", "ft", "4h");
 
     private MoveCorrector() {
     }
@@ -239,8 +239,9 @@ public final class MoveCorrector {
                 .replace("♘", "N").replace("♞", "N")
                 .replace('×', 'x').replace(':', 'x')
                 .replace('–', '-').replace('—', '-')
+                .replaceAll("\\(.*?\\)", "")       // "(ep)", "(e.p.)" and other notes in brackets
                 .replace("e.p.", "").replace("ep", "");
-        s = s.replaceAll("[+#!?]+$", "");
+        s = s.replaceAll("[!?]+", "").replaceAll("[+#]+$", "");
         if (s.matches("^[0Oo]-?[0Oo]$")) {
             return "O-O";
         }
@@ -278,7 +279,7 @@ public final class MoveCorrector {
         for (int i = 1; i <= n; i++) {
             for (int j = 1; j <= m; j++) {
                 double sub = d[i - 1][j - 1] + substitution(a.charAt(i - 1), b.charAt(j - 1));
-                double v = Math.min(sub, Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1));
+                double v = Math.min(sub, Math.min(d[i - 1][j] + deletion(a.charAt(i - 1)), d[i][j - 1] + 1));
                 if (i > 1 && j > 1 && a.charAt(i - 1) == b.charAt(j - 2) && a.charAt(i - 2) == b.charAt(j - 1)) {
                     v = Math.min(v, d[i - 2][j - 2] + 1);
                 }
@@ -302,6 +303,13 @@ public final class MoveCorrector {
             }
         }
         return Set.copyOf(pairs);
+    }
+
+    /** A hand-written "x" (capture) is often read as one of these; capture marks are not compared, so dropping one is cheap. */
+    private static final String CAPTURE_LOOKALIKES = "aerX*";
+
+    private static double deletion(char c) {
+        return CAPTURE_LOOKALIKES.indexOf(c) >= 0 ? 0.5 : 1;
     }
 
     private static double substitution(char x, char y) {

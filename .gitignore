@@ -20,3 +20,8 @@ tools/
 *.iml
 .DS_Store
 Thumbs.db
+
+# OCR service (Python): local virtual environment and model cache
+ocr-service/.venv/
+ocr-service/output/
+__pycache__/

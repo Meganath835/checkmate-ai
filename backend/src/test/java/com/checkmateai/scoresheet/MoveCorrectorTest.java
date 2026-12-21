@@ -127,6 +127,22 @@ class MoveCorrectorTest {
     }
 
     @Test
+    void commonHandwritingOcrMisreadsAreCorrected() {
+        // From a real OCR run: handwritten "5" read as "s", "x" read as "a", "(ep)" read as "(eo)!".
+        Result r = MoveCorrector.correct(read("e4", "es", "Nf3", "Nc6", "Bb5", "Nf6", "Nc3", "Bc5", "0-0", "ds", "exds", "Nads"));
+
+        assertThat(r.moves().get(1).san()).isEqualTo("e5");
+        assertThat(r.moves().get(1).status()).isEqualTo(Status.CORRECTED);
+        assertThat(r.moves().get(10).san()).isEqualTo("exd5");
+        assertThat(r.moves().get(11).san()).isEqualTo("Nxd5");
+        assertThat(r.moves().get(11).status()).isEqualTo(Status.CORRECTED);
+
+        Result ep = MoveCorrector.correct(read("e4", "Nf6", "e5", "d5", "exd6(eo)!"));
+        assertThat(ep.moves().get(4).san()).isEqualTo("exd6");
+        assertThat(ep.moves().get(4).status()).isEqualTo(Status.OK);
+    }
+
+    @Test
     void distanceTreatsLookAlikesAsCheaper() {
         assertThat(MoveCorrector.distance("Nf6", "Nf6")).isZero();
         assertThat(MoveCorrector.distance("Nfb", "Nf6")).isEqualTo(0.5);
