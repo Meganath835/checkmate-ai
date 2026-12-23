@@ -143,6 +143,29 @@ class MoveCorrectorTest {
     }
 
     @Test
+    void correctionThatHasToInventAMissingCharacterIsNotAutomatic() {
+        // From a simulated phone photo: "Nc6" read as "Ne". Ne7 is one inserted character away, but
+        // inventing a character is a guess, so the player must confirm (and Nc6 must be offered).
+        Result r = MoveCorrector.correct(read("e4", "e5", "Nf3", "Ne"));
+
+        Checked c = r.moves().get(3);
+        assertThat(c.status()).isEqualTo(Status.UNCLEAR);
+        assertThat(c.candidates()).contains("Nc6");
+    }
+
+    @Test
+    void moveWrittenWithoutNeededDisambiguationIsNotTurnedIntoAnotherMove() {
+        // From a typed test sheet: "Nbd2" read as "ND2" with knights on b1 and f3. Nh2 must not be
+        // picked automatically; both knights to d2 are offered instead.
+        Result r = MoveCorrector.correct(read("e4", "e5", "Nf3", "Nc6", "d3", "d6", "ND2"));
+
+        Checked c = r.moves().get(6);
+        assertThat(c.status()).isEqualTo(Status.UNCLEAR);
+        assertThat(c.san()).isIn("Nbd2", "Nfd2");
+        assertThat(c.candidates()).contains("Nbd2", "Nfd2");
+    }
+
+    @Test
     void distanceTreatsLookAlikesAsCheaper() {
         assertThat(MoveCorrector.distance("Nf6", "Nf6")).isZero();
         assertThat(MoveCorrector.distance("Nfb", "Nf6")).isEqualTo(0.5);

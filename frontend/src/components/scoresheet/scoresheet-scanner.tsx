@@ -102,12 +102,17 @@ export function ScoresheetScanner() {
 
   const maxMb = status.data?.maxImageMb ?? 10;
   const configured = status.data?.configured ?? false;
+  // "paddle": the local OCR service on this server (fast, private, can't open HEIC). "gemini": Google's AI.
+  const local = status.data?.provider !== "gemini";
 
   function choosePhoto(f: File | undefined) {
     setClientError(null);
     if (!f) return;
     if (!f.type.startsWith("image/") && !IMAGE_NAME.test(f.name)) return setClientError("Please choose a photo (JPG, PNG, WEBP or HEIC).");
     if (f.size > maxMb * 1024 * 1024) return setClientError(`The photo is larger than ${maxMb} MB.`);
+    if (local && (/heic|heif/i.test(f.type) || /\.(heic|heif)$/i.test(f.name))) {
+      return setClientError("HEIC photos can't be read here. Use a JPG or PNG (on iPhone: Settings → Camera → Formats → Most Compatible).");
+    }
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
     // Most browsers can't display HEIC (iPhone) photos; the server can still read them.
     const url = /heic|heif/i.test(f.type) || /\.(heic|heif)$/i.test(f.name) ? null : URL.createObjectURL(f);
@@ -468,7 +473,11 @@ export function ScoresheetScanner() {
         <CardContent className="space-y-5">
           {status.data && !configured && (
             <div className="rounded-xl border border-warning/30 bg-warning-soft p-4 text-sm text-warning" role="status">
-              Scoresheet scanning isn&apos;t set up on this server yet. Add <span className="font-mono">GEMINI_API_KEY</span> to the backend&apos;s <span className="font-mono">.env</span> file and restart it.
+              {local ? (
+                <>Scoresheet scanning isn&apos;t set up on this server yet. Set <span className="font-mono">OCR_SERVICE_URL</span> in the backend&apos;s <span className="font-mono">.env</span> file and start the OCR service.</>
+              ) : (
+                <>Scoresheet scanning isn&apos;t set up on this server yet. Add <span className="font-mono">GEMINI_API_KEY</span> to the backend&apos;s <span className="font-mono">.env</span> file and restart it.</>
+              )}
             </div>
           )}
           <div
@@ -497,7 +506,7 @@ export function ScoresheetScanner() {
             ) : (
               <>
                 <p className="text-sm font-medium">Drop a photo of your scoresheet here, or click to browse</p>
-                <p className="mt-1 text-xs text-subtle">JPG, PNG, WEBP or iPhone HEIC · up to {maxMb} MB · one game per photo</p>
+                <p className="mt-1 text-xs text-subtle">{local ? "JPG, PNG or WEBP" : "JPG, PNG, WEBP or iPhone HEIC"} · up to {maxMb} MB · one game per photo · whole sheet, flat, from above</p>
               </>
             )}
             <input ref={fileRef} type="file" accept={ACCEPT} className="hidden" onChange={(e) => { choosePhoto(e.target.files?.[0] ?? undefined); e.target.value = ""; }} />
@@ -514,12 +523,16 @@ export function ScoresheetScanner() {
             <Button variant="secondary" className="sm:hidden" disabled={!configured || scan.isPending} onClick={() => cameraRef.current?.click()}>
               <Camera /> Take a photo
             </Button>
-            {scan.isPending && <span className="text-xs text-subtle" aria-live="polite">Reading the handwriting… this usually takes 30–90 seconds.</span>}
+            {scan.isPending && <span className="text-xs text-subtle" aria-live="polite">{local ? "Reading the handwriting… this takes a few seconds." : "Reading the handwriting… this usually takes 30–90 seconds."}</span>}
           </div>
 
           <p className="flex gap-2 text-xs text-subtle">
             <ShieldCheck className="mt-0.5 size-3.5 shrink-0" />
-            <span>To read the handwriting, your photo is sent to Google&apos;s Gemini AI. Checkmate AI doesn&apos;t store the photo, and nothing is saved until you confirm the moves.</span>
+            <span>
+              {local
+                ? "Your photo is read on Checkmate AI's own server and isn't sent to any outside service or stored. Nothing is saved until you confirm the moves."
+                : "To read the handwriting, your photo is sent to Google's Gemini AI. Checkmate AI doesn't store the photo, and nothing is saved until you confirm the moves."}
+            </span>
           </p>
         </CardContent>
       </Card>

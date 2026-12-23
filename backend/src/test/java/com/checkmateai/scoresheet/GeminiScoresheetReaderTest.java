@@ -52,7 +52,7 @@ class GeminiScoresheetReaderTest {
         });
         server.start();
         String base = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1beta";
-        return new GeminiScoresheetReader(new ScoresheetProperties("test-key", "gemini-test", base, 5, 10, 30));
+        return new GeminiScoresheetReader(new ScoresheetProperties("test-key", "gemini-test", base, 5, 10, 30, "gemini", null));
     }
 
     static String geminiReply(String text, String finishReason) {
@@ -110,7 +110,7 @@ class GeminiScoresheetReaderTest {
     @Test
     void withoutAKeyNothingIsSent() {
         GeminiScoresheetReader reader = new GeminiScoresheetReader(
-                new ScoresheetProperties("", "gemini-test", "http://127.0.0.1:9", 5, 10, 30));
+                new ScoresheetProperties("", "gemini-test", "http://127.0.0.1:9", 5, 10, 30, "gemini", null));
 
         assertThat(reader.configured()).isFalse();
         assertThatThrownBy(() -> reader.read(PNG, ImageType.PNG))

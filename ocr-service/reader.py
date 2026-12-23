@@ -1,7 +1,7 @@
 """
-Day 1 feasibility test: can OpenCV + PaddleOCR read a handwritten chess scoresheet?
+Reads a photographed handwritten chess scoresheet with OpenCV (find and cut out the move cells) + PaddleOCR (read each cell).
 
-    python feasibility.py samples/raphael-ruy-lopez.png
+    python reader.py samples/raphael-ruy-lopez.png
 
 Pipeline
   1. Upscale small photos, then straighten the sheet (largest 4-corner outline -> top-down view).
@@ -28,16 +28,26 @@ import numpy as np
 
 TARGET_WIDTH = 1600          # small photos are upscaled to about this width
 MIN_INK_RATIO = 0.012        # a cell with less dark ink than this is treated as blank
-RECOGNITION_MODEL = os.environ.get("REC_MODEL", "PP-OCRv6_medium_rec")
+# OCR confidence below this marks a cell "unsure" (the player confirms it on the review screen).
+UNCLEAR_BELOW = float(os.environ.get("UNCLEAR_BELOW", "0.6"))
+RECOGNITION_MODEL = os.environ.get("REC_MODEL", "en_PP-OCRv5_mobile_rec")
 # Intel oneDNN acceleration: much faster on CPU, but crashes some Paddle models on Windows.
 USE_MKLDNN = os.environ.get("USE_MKLDNN", "1") == "1"
 
 
 # ---------------------------------------------------------------- 1. load + straighten
-def load(path: str) -> np.ndarray:
-    img = cv2.imread(path)
+class ReadError(Exception):
+    """The image can't be decoded, or no move table was found in it."""
+
+
+def load(source: str | bytes) -> np.ndarray:
+    """A file path or the raw bytes of an uploaded photo."""
+    if isinstance(source, (bytes, bytearray)):
+        img = cv2.imdecode(np.frombuffer(source, np.uint8), cv2.IMREAD_COLOR)
+    else:
+        img = cv2.imread(source)
     if img is None:
-        sys.exit(f"Cannot read image {path}")
+        raise ReadError("The image could not be decoded (use JPG, PNG or WEBP).")
     scale = max(1.0, TARGET_WIDTH / img.shape[1])
     if scale > 1:
         img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
@@ -175,11 +185,16 @@ def skip_number_box(grey: np.ndarray, rows: list[tuple[int, int]], x0: int, x1: 
         return x0
     band = np.concatenate([grey[y0 + 4:y1 - 4, x0:x1] for y0, y1 in rows], axis=0)
     shade = band.mean(0)
+    # Compare with this column's own paper (its right half), not a fixed level: photos are
+    # often darker or unevenly lit, which would make plain paper look "shaded".
+    paper = float(np.percentile(shade[len(shade) // 2:], 90))
     x = 0
     limit = int((x1 - x0) * 0.25)
-    while x < limit and shade[x] < 215:
+    while x < limit and shade[x] < paper - 30:
         x += 1
     return x0 + x + 4 if x > 6 else x0
+
+
 def cell_crop(img: np.ndarray, binary: np.ndarray, x0: int, y0: int, x1: int, y1: int):
     pad_y = max(2, int((y1 - y0) * 0.12))
     pad_x = max(3, int((x1 - x0) * 0.03))
@@ -210,11 +225,11 @@ def clean_text(text: str) -> str:
     return "".join(ch for ch in t if ch.isascii() or ch == "½").strip()
 
 
-def read_sheet(path: str, model_name: str = RECOGNITION_MODEL, quiet: bool = False) -> dict:
+def read_sheet(source: str | bytes, model_name: str = RECOGNITION_MODEL, quiet: bool = False) -> dict:
     say = (lambda *a, **k: None) if quiet else print
     timings = {}
     t = time.time()
-    img = load(path)
+    img = load(source)
     img, warped = straighten(img)
     binary = binarize(img)
     ys, xs, vert = find_grid(binary)
@@ -229,7 +244,7 @@ def read_sheet(path: str, model_name: str = RECOGNITION_MODEL, quiet: bool = Fal
     say(f"sheet {'straightened' if warped else 'already flat'}; {len(ys)} horizontal / {len(xs)} vertical lines;"
           f" table has {len(rows)} rows x {len(cols)} move columns")
     if not rows or not cols:
-        raise SystemExit("Could not find the move table.")
+        raise ReadError("No scoresheet move table was found in this photo.")
 
     # Cells in reading order: left half rows 1..N, then right half rows N+1..2N.
     halves = [cols[i:i + 2] for i in range(0, len(cols), 2)]
@@ -269,7 +284,7 @@ def read_sheet(path: str, model_name: str = RECOGNITION_MODEL, quiet: bool = Fal
         if c.get("text"):
             entry[c["side"]] = c["text"]
             entry[c["side"] + "Score"] = round(c["score"], 2)
-            entry[c["side"] + "Unclear"] = c["score"] < 0.80
+            entry[c["side"] + "Unclear"] = c["score"] < UNCLEAR_BELOW
     numbered = [by_number[n] for n in sorted(by_number)]
     # A handwritten result ("0-1", "1-0", "1/2") written across empty rows is the result, not moves.
     result = ""

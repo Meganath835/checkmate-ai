@@ -13,8 +13,15 @@
 - **Review screen (Import → Scan scoresheet):** upload or take a photo (privacy note: the photo goes to Gemini and isn't stored); the photo sits beside the move list for comparison (with zoom); moves are coloured by status (yellow auto-corrected with the original reading, red to check, grey not yet checked); the first red move is opened automatically; fix a move by accepting a suggestion, typing it, or dragging a piece on a board showing the position before it (suggestions drawn as arrows); insert, delete, or add a missing last move; edit players, event, date and result; choose your side (pre-selected when a name matches your profile). Every edit is re-checked by the server and unconfirmed moves stay flagged. Import is enabled only when every move is legal; it then goes through the normal PGN import, sets your side, and analysis starts. Re-importing the same game reports it as already in the library.
 - `/import?tab=scan` opens the scanner directly.
 
+- **AI coach on Gemini:** new `GeminiCoachClient`; `COACH_PROVIDER` chooses `gemini` (default, uses the free-tier `GEMINI_API_KEY`) or `anthropic` (Claude). The coach status now reports the real provider, and the coach and settings pages name the key that provider needs. New error code `COACH_BUSY` (Gemini high demand, after one retry) plus `COACH_TIMEOUT`, `COACH_MODEL_NOT_FOUND`.
+
+- **Local scoresheet reader (default):** `PaddleScoresheetReader` sends the photo to the local OCR service (`ocr-service/service.py`: OpenCV + PaddleOCR), 2–4 s per sheet instead of 50–70 s, free, and the photo never leaves the machine. `SCORESHEET_PROVIDER` chooses `paddle` (default) or `gemini`; `OCR_SERVICE_URL`, optional `OCR_SERVICE_TOKEN`, `OCR_TIMEOUT_SECONDS`. Clear errors when the service isn't running, when no move table is found, and for HEIC photos (not readable locally). The scan screen's wording (privacy note, wait time, accepted formats) follows the provider.
+- **Safer move correction:** whole-game beam search, so later moves can overrule an early misread; an automatic correction must only swap look-alike characters (inventing or dropping a character needs the player); a move written without needed disambiguation offers both pieces.
+- **Coach fallback models:** when the main Gemini model is busy (503) or over its free quota (429), `COACH_GEMINI_FALLBACK_MODELS` (default `gemini-3.5-flash-lite,gemini-2.5-flash`) are tried in turn, 45 s per attempt (`COACH_TIMEOUT_SECONDS`); the stored reply records the model that answered.
+
 ### Changed
 - Upload limit raised to 10 MB for photos; PGN files keep their 5 MB limit.
+- The AI coach no longer needs a paid Anthropic key.
 
 ## [0.2.0] — 2026-12-15 — Accounts
 

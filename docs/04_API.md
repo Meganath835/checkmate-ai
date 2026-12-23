@@ -2,7 +2,7 @@
 
 Base path `/api` (backend `127.0.0.1:8085`, proxied by the frontend at `localhost:3100/api`). JSON everywhere except the upload.
 
-**Errors** always use one envelope: `{ "status", "code", "message", "details": [], "timestamp" }`. Common codes: `UNAUTHENTICATED` (401), `CSRF_INVALID` (403), `INVALID_CREDENTIALS` (401), `TOO_MANY_ATTEMPTS` (429), `EMAIL_TAKEN` (409), `VALIDATION_FAILED`, `NOT_FOUND`, `NOT_ANALYZED`, `INVALID_FILE_TYPE`, `EMPTY_FILE`, `NO_GAMES_FOUND`, `TOO_MANY_GAMES`, `FILE_TOO_LARGE`, `ENGINE_UNAVAILABLE`, `INVALID_MOVES`, `COACH_NOT_CONFIGURED`, `COACH_AUTH_FAILED`, `COACH_RATE_LIMITED`, `COACH_PROVIDER_ERROR`, `COACH_DECLINED`.
+**Errors** always use one envelope: `{ "status", "code", "message", "details": [], "timestamp" }`. Common codes: `UNAUTHENTICATED` (401), `CSRF_INVALID` (403), `INVALID_CREDENTIALS` (401), `TOO_MANY_ATTEMPTS` (429), `EMAIL_TAKEN` (409), `VALIDATION_FAILED`, `NOT_FOUND`, `NOT_ANALYZED`, `INVALID_FILE_TYPE`, `EMPTY_FILE`, `NO_GAMES_FOUND`, `TOO_MANY_GAMES`, `FILE_TOO_LARGE`, `ENGINE_UNAVAILABLE`, `INVALID_MOVES`, `COACH_NOT_CONFIGURED`, `COACH_AUTH_FAILED`, `COACH_RATE_LIMITED`, `COACH_PROVIDER_ERROR`, `COACH_DECLINED`, `COACH_BUSY`, `COACH_TIMEOUT`, `COACH_MODEL_NOT_FOUND`.
 
 ## Accounts
 
@@ -43,12 +43,12 @@ Emails are trimmed and compared case-insensitively. Passwords are stored only as
 `GameSummary` includes `analysisStatus` (NONE/QUEUED/RUNNING/DONE/FAILED), `playerAccuracy`, and the player's `inaccuracies`, `mistakes` and `blunders`.
 
 ## Scoresheet scanning
-A photo of a handwritten scoresheet is read by a vision model (Google Gemini by default, behind the `ScoresheetReader` interface), checked move by move against the rules of chess, and returned as a **draft**: nothing is saved. The confirmed `pgn` is then sent to `POST /imports` like any other game. The photo is not stored.
+A photo of a handwritten scoresheet is read by the reader chosen with `SCORESHEET_PROVIDER` (behind the `ScoresheetReader` interface): `paddle` (default) sends it to the local OCR service (`ocr-service/`, OpenCV + PaddleOCR, a few seconds; player names, date and result are not read and stay empty), `gemini` sends it to Google Gemini. It is then checked move by move against the rules of chess, and returned as a **draft**: nothing is saved. The confirmed `pgn` is then sent to `POST /imports` like any other game. The photo is not stored.
 
 | Method | Path | Body / params | Returns |
 |---|---|---|---|
 | GET | `/scoresheets/status` | | `{configured, provider, model, maxImageMb}` (never the key) |
-| POST | `/scoresheets/read` | multipart `file`: JPG, PNG, WEBP or HEIC photo ≤10 MB (type checked from the bytes) | `Draft` |
+| POST | `/scoresheets/read` | multipart `file`: JPG, PNG, WEBP or HEIC (HEIC with `gemini` only) photo ≤10 MB (type checked from the bytes) | `Draft` |
 | POST | `/scoresheets/validate` | `{headers?, moves: [{text, unclear}] (≤600)}`: the player's edited move list; `unclear: true` keeps an unconfirmed move flagged | `Draft` |
 
 `Draft` = `{headers: {white, black, event, date, result}, moves[], counts: {ok, corrected, unclear, unchecked}, complete, pgn, provider, model}`.
@@ -59,7 +59,7 @@ Each move: `{ply, moveNumber, side, read, san, uci, fenBefore, status, candidate
 - `UNCHECKED`: comes after a move that could not be resolved (or after checkmate), so it can't be checked yet.
 
 `complete` is true when every move is OK or CORRECTED; `pgn` then holds the whole game, otherwise the moves up to the first unresolved one.
-Errors: `SCAN_NOT_CONFIGURED` (503, no `GEMINI_API_KEY`), `UNSUPPORTED_IMAGE` (415), `FILE_TOO_LARGE` (413), `NOT_A_SCORESHEET` (422), `SCAN_LIMIT_REACHED` (429, `SCAN_MAX_PER_HOUR` per player, default 30), `SCAN_RATE_LIMITED` (429, Gemini quota), `SCAN_AUTH_FAILED` / `SCAN_MODEL_NOT_FOUND` (503), `SCAN_TIMEOUT` (504), `SCAN_DECLINED` / `SCAN_INCOMPLETE` (422), `SCAN_PROVIDER_ERROR` / `SCAN_UNREACHABLE` (502).
+Errors: `SCAN_NOT_CONFIGURED` (503, no `GEMINI_API_KEY` / `OCR_SERVICE_URL`), `UNSUPPORTED_IMAGE` (415), `FILE_TOO_LARGE` (413), `NOT_A_SCORESHEET` (422), `SCAN_LIMIT_REACHED` (429, `SCAN_MAX_PER_HOUR` per player, default 30), `SCAN_RATE_LIMITED` (429, Gemini quota), `SCAN_AUTH_FAILED` / `SCAN_MODEL_NOT_FOUND` (503), `SCAN_TIMEOUT` (504), `SCAN_DECLINED` / `SCAN_INCOMPLETE` (422), `SCAN_PROVIDER_ERROR` / `SCAN_UNREACHABLE` (502; with `paddle`, `SCAN_UNREACHABLE` means the OCR service isn't running). With `paddle`, a photo where no move table is found answers `NOT_A_SCORESHEET` with advice on retaking it, and `SCAN_AUTH_FAILED` means `OCR_SERVICE_TOKEN` differs between the backend and the service.
 
 ## Engine & analysis
 | Method | Path | Body / params | Returns |

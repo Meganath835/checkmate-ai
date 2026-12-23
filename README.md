@@ -8,7 +8,7 @@ Checkmate AI analyses a player's chess games with Stockfish, finds weaknesses th
 Upload PGN or scan a scoresheet → Stockfish analysis → Player Intelligence Engine → AI Coach + Training → Progress
 ```
 
-> Scoresheets: photograph a handwritten scoresheet (Import → Scan scoresheet). Google Gemini reads it, chess rules fix misreads, and you confirm anything unclear before it's imported. Needs `GEMINI_API_KEY`; the photo is sent to Google and not stored.
+> Scoresheets: photograph a handwritten scoresheet (Import → Scan scoresheet). The local OCR service (`ocr-service/`, OpenCV + PaddleOCR) reads it in a few seconds without sending it anywhere; chess rules fix misreads, and you confirm anything unclear before it's imported. Start the service first: `cd ocr-service && .venv/Scripts/python service.py` (setup in `ocr-service/README.md`). Set `SCORESHEET_PROVIDER=gemini` to use Google Gemini instead (needs `GEMINI_API_KEY`; the photo goes to Google, isn't stored).
 
 > Accounts: each user registers and logs in; games, analysis, insights, puzzles and coach chats are private to their account.
 > The API still binds to `127.0.0.1` only. Before exposing it, serve it over HTTPS and set `SESSION_COOKIE_SECURE=true`.
@@ -38,7 +38,8 @@ docker compose up -d
 
 # 2. Settings: copy .env.example to .env (project root, git-ignored) and fill in
 #    STOCKFISH_PATH (forward slashes on Windows), plus the optional keys:
-#    ANTHROPIC_API_KEY (AI coach), GEMINI_API_KEY (scoresheet scanning).
+#    GEMINI_API_KEY (free tier: AI coach + scoresheet scanning). To use Claude for the
+#    coach instead, set COACH_PROVIDER=anthropic and ANTHROPIC_API_KEY.
 #    Environment variables still work and take priority over .env.
 
 # 3. Backend (port 8085)

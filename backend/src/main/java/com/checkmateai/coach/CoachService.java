@@ -60,7 +60,7 @@ public class CoachService {
     }
 
     public StatusDto status() {
-        return new StatusDto(model.configured(), model.configured() ? model.model() : null, "anthropic");
+        return new StatusDto(model.configured(), model.configured() ? model.model() : null, model.provider());
     }
 
     @Transactional(readOnly = true)

@@ -2,8 +2,10 @@ package com.checkmateai.scoresheet;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -50,6 +52,11 @@ public final class MoveCorrector {
     /** Legal moves up to this distance are offered as suggestions. */
     static final double SUGGEST = 2.5;
     static final int MAX_CANDIDATES = 3;
+    /** Whole-game search: how many alternative move sequences are kept, and moves tried per ply. */
+    static final int BEAM_WIDTH = 12;
+    static final int BRANCH = 5;
+    /** Cost of a ply that can't be matched at all: more than any accepted match, so matching wins. */
+    static final double STOP_COST = SUGGEST + 0.5;
 
     private static final Pattern LONG = Pattern.compile("^([KQRBN])?([a-h][1-8])[-x]?([a-h][1-8])=?([QRBN])?$");
 
@@ -65,6 +72,10 @@ public final class MoveCorrector {
         while (!plies.isEmpty() && clean(plies.get(plies.size() - 1).text()).isEmpty()) {
             plies.remove(plies.size() - 1);
         }
+
+        // Decide the whole game at once, so later moves can overrule an early misread
+        // instead of being judged against a wrong position (the "domino effect").
+        List<Move> path = search(plies);
 
         Board board = new Board();
         List<Checked> out = new ArrayList<>();
@@ -90,11 +101,15 @@ public final class MoveCorrector {
             }
 
             Pick pick = interpret(board, clean(read), read);
-            if (pick.move == null) {
+            Move chosen = i < path.size() ? path.get(i) : null;
+            if (pick.move == null || chosen == null) {
                 stopped = true;
                 out.add(new Checked(i + 1, moveNumber, side, read, null, null, fen, Status.UNCLEAR,
                         pick.candidates, pick.note));
                 continue;
+            }
+            if (!sameMove(chosen, pick.move)) {
+                pick = overruled(board, clean(read), read, pick, chosen);
             }
             Status status = pick.status;
             String note = pick.note;
@@ -161,7 +176,8 @@ public final class MoveCorrector {
                 .limit(MAX_CANDIDATES)
                 .toList();
 
-        if (best.distance <= AUTO_CORRECT && (second == null || second.distance - best.distance >= CLEAR_MARGIN)) {
+        if (best.distance <= AUTO_CORRECT && (second == null || second.distance - best.distance >= CLEAR_MARGIN)
+                && strictDistance(text, best.san) <= AUTO_CORRECT) {
             return new Pick(best.move, best.san, Status.CORRECTED, suggestions,
                     "Read as \"" + read + "\", which is not legal here; corrected to " + best.san + ".");
         }
@@ -172,6 +188,113 @@ public final class MoveCorrector {
         return new Pick(null, null, Status.UNCLEAR,
                 scored.stream().map(Scored::san).limit(MAX_CANDIDATES).toList(),
                 "Read as \"" + read + "\", which is not legal here, and no legal move looks like it.");
+    }
+
+    // ------------------------------------------------------------------ whole-game search
+
+    private record Path(Board board, List<Move> moves, double cost, boolean stopped) {
+    }
+
+    /**
+     * Beam search over the game: at each ply every kept sequence is extended by the legal moves
+     * that look like what was written (cost = handwriting distance, 0 when legal as written).
+     * Returns the cheapest sequence; it ends early where nothing legal fits a ply.
+     */
+    static List<Move> search(List<ReadPly> plies) {
+        List<Path> beam = List.of(new Path(new Board(), List.of(), 0, false));
+        for (ReadPly p : plies) {
+            String text = clean(p.text());
+            Map<String, Path> next = new LinkedHashMap<>();
+            for (Path s : beam) {
+                if (s.board.isMated() || s.board.isStaleMate()) {
+                    // The game is over: anything written after it is not a move, so it costs nothing.
+                    keepCheapest(next, "over:" + uciLine(s.moves), new Path(s.board, s.moves, s.cost, true));
+                    continue;
+                }
+                List<Scored> options = s.stopped ? List.of() : candidates(s.board, text);
+                if (options.isEmpty()) {
+                    keepCheapest(next, "stop:" + uciLine(s.moves), new Path(s.board, s.moves, s.cost + STOP_COST, true));
+                    continue;
+                }
+                for (Scored o : options) {
+                    Board b = s.board.clone();
+                    b.doMove(o.move);
+                    List<Move> moves = new ArrayList<>(s.moves);
+                    moves.add(o.move);
+                    keepCheapest(next, b.getFen(), new Path(b, moves, s.cost + o.distance, false));
+                }
+            }
+            beam = next.values().stream()
+                    .sorted(Comparator.comparingDouble(Path::cost))
+                    .limit(BEAM_WIDTH)
+                    .toList();
+        }
+        return beam.isEmpty() ? List.of() : beam.get(0).moves;
+    }
+
+    /** Legal moves that could be what was written, cheapest first. */
+    private static List<Scored> candidates(Board board, String text) {
+        if (text.isEmpty()) {
+            return List.of();
+        }
+        String exact = null;
+        try {
+            exact = SanCodec.toUci(SanCodec.parseSan(board, text));
+        } catch (IllegalArgumentException ignored) {
+            // not legal exactly as written
+        }
+        Matcher lm = LONG.matcher(text);
+        String longUci = lm.matches()
+                ? lm.group(2) + lm.group(3) + (lm.group(4) == null ? "" : lm.group(4).toLowerCase(Locale.ROOT)) : null;
+        String k = key(text);
+        List<Scored> out = new ArrayList<>();
+        for (Scored s : scoreAll(board, text)) {
+            String uci = SanCodec.toUci(s.move);
+            boolean asWritten = uci.equals(exact) || uci.equals(longUci) || stripDisambiguation(s.san).equals(k);
+            double d = asWritten ? 0 : s.distance;
+            if (d <= SUGGEST) {
+                out.add(new Scored(s.move, s.san, d));
+            }
+        }
+        out.sort(Comparator.comparingDouble(Scored::distance));
+        return out.size() > BRANCH ? out.subList(0, BRANCH) : out;
+    }
+
+    private static void keepCheapest(Map<String, Path> paths, String key, Path p) {
+        Path old = paths.get(key);
+        if (old == null || p.cost < old.cost) {
+            paths.put(key, p);
+        }
+    }
+
+    private static String uciLine(List<Move> moves) {
+        StringBuilder sb = new StringBuilder();
+        for (Move m : moves) {
+            sb.append(SanCodec.toUci(m)).append(' ');
+        }
+        return sb.toString();
+    }
+
+    private static boolean sameMove(Move a, Move b) {
+        return SanCodec.toUci(a).equals(SanCodec.toUci(b));
+    }
+
+    /** The whole-game choice differs from the best local reading: use it, but ask the player to confirm. */
+    private static Pick overruled(Board board, String text, String read, Pick local, Move chosen) {
+        String san = SanCodec.toSan(board, chosen);
+        if (local.status == Status.UNCLEAR && local.candidates.contains(san)) {
+            List<String> c = new ArrayList<>(local.candidates);
+            c.remove(san);
+            c.add(0, san);
+            return new Pick(chosen, san, Status.UNCLEAR, c, local.note);
+        }
+        List<String> c = new ArrayList<>(nearest(board, text, san));
+        if (local.san != null && !c.contains(local.san)) {
+            c.add(Math.min(1, c.size()), local.san);
+        }
+        return new Pick(chosen, san, Status.UNCLEAR, c.size() > MAX_CANDIDATES ? c.subList(0, MAX_CANDIDATES) : c,
+                "Read as \"" + read + "\". " + san + " fits the moves that follow better than "
+                        + (local.san == null ? "the reading" : local.san) + "; please confirm.");
     }
 
     private static List<String> nearest(Board board, String text, String chosen) {
@@ -193,7 +316,8 @@ public final class MoveCorrector {
         List<Scored> list = new ArrayList<>();
         for (Move m : board.legalMoves()) {
             String san = SanCodec.toSan(board, m);
-            list.add(new Scored(m, san, distance(k, key(san))));
+            // Players often leave out the disambiguation ("Nd2" for "Nbd2"), so compare both forms.
+            list.add(new Scored(m, san, Math.min(distance(k, key(san)), distance(k, stripDisambiguation(san)))));
         }
         list.sort(Comparator.comparingDouble(Scored::distance).thenComparing(Scored::san));
         return list;
@@ -267,19 +391,35 @@ public final class MoveCorrector {
 
     /** Optimal-string-alignment distance with cheaper substitutions for look-alike characters. */
     static double distance(String a, String b) {
+        return distance(a, b, 1);
+    }
+
+    /**
+     * Distance for deciding an automatic correction: inserting a character that isn't on the page,
+     * or dropping one that is, costs {@code STRICT_GAP}, so only look-alike swaps stay cheap.
+     * A fix that has to invent or discard a real character is a guess and needs the player.
+     */
+    static double strictDistance(String read, String san) {
+        String k = key(read);
+        return Math.min(distance(k, key(san), STRICT_GAP), distance(k, stripDisambiguation(san), STRICT_GAP));
+    }
+
+    private static final double STRICT_GAP = 3;
+
+    private static double distance(String a, String b, double gap) {
         int n = a.length();
         int m = b.length();
         double[][] d = new double[n + 1][m + 1];
-        for (int i = 0; i <= n; i++) {
-            d[i][0] = i;
+        for (int i = 1; i <= n; i++) {
+            d[i][0] = d[i - 1][0] + deletion(a.charAt(i - 1), gap);
         }
-        for (int j = 0; j <= m; j++) {
-            d[0][j] = j;
+        for (int j = 1; j <= m; j++) {
+            d[0][j] = j * gap;
         }
         for (int i = 1; i <= n; i++) {
             for (int j = 1; j <= m; j++) {
                 double sub = d[i - 1][j - 1] + substitution(a.charAt(i - 1), b.charAt(j - 1));
-                double v = Math.min(sub, Math.min(d[i - 1][j] + deletion(a.charAt(i - 1)), d[i][j - 1] + 1));
+                double v = Math.min(sub, Math.min(d[i - 1][j] + deletion(a.charAt(i - 1), gap), d[i][j - 1] + gap));
                 if (i > 1 && j > 1 && a.charAt(i - 1) == b.charAt(j - 2) && a.charAt(i - 2) == b.charAt(j - 1)) {
                     v = Math.min(v, d[i - 2][j - 2] + 1);
                 }
@@ -308,8 +448,8 @@ public final class MoveCorrector {
     /** A hand-written "x" (capture) is often read as one of these; capture marks are not compared, so dropping one is cheap. */
     private static final String CAPTURE_LOOKALIKES = "aerX*";
 
-    private static double deletion(char c) {
-        return CAPTURE_LOOKALIKES.indexOf(c) >= 0 ? 0.5 : 1;
+    private static double deletion(char c, double gap) {
+        return CAPTURE_LOOKALIKES.indexOf(c) >= 0 ? 0.5 : gap;
     }
 
     private static double substitution(char x, char y) {

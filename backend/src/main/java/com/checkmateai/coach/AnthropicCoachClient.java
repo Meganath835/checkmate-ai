@@ -6,7 +6,6 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Component;
 
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
@@ -21,8 +20,10 @@ import com.anthropic.models.messages.MessageCreateParams;
 import com.anthropic.models.messages.OutputConfig;
 import com.anthropic.models.messages.StopReason;
 
-/** Claude implementation of {@link CoachModelClient}, using the official Anthropic Java SDK. */
-@Component
+/**
+ * Claude implementation of {@link CoachModelClient}, using the official Anthropic Java SDK.
+ * Used when COACH_PROVIDER=anthropic (see {@link CoachModelConfig}).
+ */
 public class AnthropicCoachClient implements CoachModelClient {
 
     private static final Logger log = LoggerFactory.getLogger(AnthropicCoachClient.class);
@@ -39,6 +40,11 @@ public class AnthropicCoachClient implements CoachModelClient {
     @Override
     public boolean configured() {
         return props.configured();
+    }
+
+    @Override
+    public String provider() {
+        return "anthropic";
     }
 
     @Override

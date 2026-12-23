@@ -56,7 +56,7 @@ public class ScoresheetService {
                 HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_IMAGE", "Upload a JPG, PNG, WEBP or HEIC photo."));
         if (!reader.configured()) {
             throw ApiException.unavailable("SCAN_NOT_CONFIGURED",
-                    "Scoresheet scanning is not configured. Set GEMINI_API_KEY on the backend.");
+                    "Scoresheet scanning is not configured. " + reader.setupHint());
         }
         limiter.acquire(playerId);
 

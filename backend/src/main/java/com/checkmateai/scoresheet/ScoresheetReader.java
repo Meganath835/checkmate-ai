@@ -27,6 +27,11 @@ public interface ScoresheetReader {
 
     String model();
 
+    /** What to set up when {@link #configured()} is false; shown to the user. */
+    default String setupHint() {
+        return "Set GEMINI_API_KEY on the backend.";
+    }
+
     /**
      * Reads the image. Throws {@link com.checkmateai.common.error.ApiException} with a
      * user-safe message on failure.

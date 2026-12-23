@@ -68,7 +68,7 @@ class ScoresheetHelpersTest {
     @Test
     void scanLimiterCapsScansPerHourPerPlayer() {
         MutableClock clock = new MutableClock();
-        ScanLimiter limiter = new ScanLimiter(new ScoresheetProperties("k", "m", "u", 5, 10, 2), clock);
+        ScanLimiter limiter = new ScanLimiter(new ScoresheetProperties("k", "m", "u", 5, 10, 2, "gemini", null), clock);
 
         limiter.acquire(1);
         limiter.acquire(1);

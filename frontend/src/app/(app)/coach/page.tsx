@@ -11,7 +11,7 @@ import { EmptyState, ErrorState, InlineError } from "@/components/shared/states"
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, Skeleton, Textarea } from "@/components/ui/form";
-import { cn, formatRelative } from "@/lib/format";
+import { coachKeyName, cn, formatRelative } from "@/lib/format";
 import {
   useCoachStatus, useConversation, useConversations, useCreateConversation, useDeleteConversation, useGames,
   useSendCoachMessage,
@@ -79,7 +79,7 @@ function CoachInner() {
           <KeyRound className="mt-0.5 size-4 shrink-0 text-warning" />
           <div>
             <p className="font-medium">The AI coach is not configured</p>
-            <p className="text-muted">Set <span className="font-mono">ANTHROPIC_API_KEY</span> in the backend environment and restart it. Everything else (analysis, insights, training) works without it.</p>
+            <p className="text-muted">Set <span className="font-mono">{coachKeyName(status.data.provider)}</span> in the <span className="font-mono">.env</span> file and restart the backend. Everything else (analysis, insights, training) works without it.</p>
           </div>
         </div>
       )}
@@ -226,7 +226,7 @@ function ChatPanel({
             maxLength={4000}
             value={draft}
             disabled={!configured}
-            placeholder={configured ? "Ask about a move, a pattern, or what to practise…" : "Configure ANTHROPIC_API_KEY to enable the coach"}
+            placeholder={configured ? "Ask about a move, a pattern, or what to practise…" : "The AI coach is not configured yet"}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
             className="resize-none"

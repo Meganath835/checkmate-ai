@@ -106,7 +106,11 @@ Validation happens on the server: the client submits the line so far; an alterna
 
 The system prompt (`CoachPrompts`) forbids inventing evaluations, lines or weaknesses. It requires two sections, **Engine facts** and **Coaching**. It treats PGN text as data rather than instructions, and adapts to the explanation level and answer length from settings.
 
-Provider: `AnthropicCoachClient` (official Java SDK). The model comes from `COACH_MODEL` (default `claude-opus-5-5`) at medium effort, with server-side refusal fallback enabled. Each failure type maps to a clear API error. Messages are stored only after a successful reply. To swap providers, implement `CoachModelClient`.
+Provider: chosen by `COACH_PROVIDER` in `CoachModelConfig`.
+- `gemini` (default): `GeminiCoachClient` calls the Gemini generateContent REST API with `GEMINI_API_KEY` (the same free-tier key as scoresheet scanning; sent in a header, never in the URL). Model from `COACH_GEMINI_MODEL` (default `gemini-3.5-flash`), 120 s timeout (`COACH_TIMEOUT_SECONDS`), one quiet retry when Gemini answers "busy" (503), then `COACH_BUSY`. A reply cut off at the token limit is kept with a note.
+- `anthropic`: `AnthropicCoachClient` (official Java SDK) with `ANTHROPIC_API_KEY`; model from `COACH_MODEL` (default `claude-opus-5-5`) at medium effort, with server-side refusal fallback enabled.
+
+Each failure type maps to a clear API error. Messages are stored only after a successful reply. To add a provider, implement `CoachModelClient` and select it in `CoachModelConfig`.
 
 ## Frontend
 

@@ -16,6 +16,11 @@ public interface CoachModelClient {
 
     boolean configured();
 
+    /** Short provider name shown in the coach status, e.g. "gemini" or "anthropic". */
+    default String provider() {
+        return "custom";
+    }
+
     String model();
 
     /** Generates a reply. Throws {@link CoachException} with a user-safe message on failure. */

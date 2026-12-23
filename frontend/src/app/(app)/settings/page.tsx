@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select, Switch } from "@/components/ui/form";
 import { useCoachStatus, useEngineStatus, useProfile, useSettings, useUpdateProfile, useUpdateSettings } from "@/lib/queries";
+import { coachKeyName } from "@/lib/format";
 import type { Settings } from "@/lib/types";
 
 export default function SettingsPage() {
@@ -38,7 +39,7 @@ export default function SettingsPage() {
             <div className="rounded-lg bg-bg p-3">
               <p className="text-xs text-subtle">AI coach</p>
               <p className={coach.data?.configured ? "text-success" : "text-warning"}>{coach.data?.configured ? `Configured (${coach.data.model})` : "Not configured"}</p>
-              {!coach.data?.configured && <p className="text-xs text-muted">Set ANTHROPIC_API_KEY on the backend.</p>}
+              {!coach.data?.configured && <p className="text-xs text-muted">Set {coachKeyName(coach.data?.provider)} on the backend.</p>}
             </div>
           </CardContent>
         </Card>

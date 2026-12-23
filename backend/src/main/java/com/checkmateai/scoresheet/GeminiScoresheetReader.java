@@ -16,7 +16,6 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Component;
 
 import com.checkmateai.common.error.ApiException;
 
@@ -31,7 +30,6 @@ import tools.jackson.databind.node.ObjectNode;
  * generateContent REST endpoint with the photo inline and a JSON response schema.
  * The photo is sent once and not stored by this application.
  */
-@Component
 public class GeminiScoresheetReader implements ScoresheetReader {
 
     private static final Logger log = LoggerFactory.getLogger(GeminiScoresheetReader.class);

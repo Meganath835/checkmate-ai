@@ -2,6 +2,11 @@ import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import type { Classification, Confidence, Trend } from "./types";
 
+/** The backend setting that enables the AI coach for its provider. */
+export function coachKeyName(provider: string | undefined): string {
+  return provider === "anthropic" ? "ANTHROPIC_API_KEY" : "GEMINI_API_KEY";
+}
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
