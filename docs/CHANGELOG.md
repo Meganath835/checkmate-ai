@@ -19,6 +19,9 @@
 - **Safer move correction:** whole-game beam search, so later moves can overrule an early misread; an automatic correction must only swap look-alike characters (inventing or dropping a character needs the player); a move written without needed disambiguation offers both pieces.
 - **Coach fallback models:** when the main Gemini model is busy (503) or over its free quota (429), `COACH_GEMINI_FALLBACK_MODELS` (default `gemini-3.5-flash-lite,gemini-2.5-flash`) are tried in turn, 45 s per attempt (`COACH_TIMEOUT_SECONDS`); the stored reply records the model that answered.
 
+- **Scoresheet templates (Scoresheets page):** design a printable A4 scoresheet: title, 40/60/80/100 moves, 1–3 columns, any of 10 header boxes, notes box, signature lines; live PDF preview; save, edit, delete and download templates (per player, up to 30; migration V5 `scoresheet_template`). Layouts that would leave rows under ~5 mm are refused with advice. Each PDF carries ArUco corner markers and a QR code describing every move box (`/api/scoresheet-templates/*`, PDFBox + ZXing).
+- **Exact template reading:** the OCR service recognises its own templates (markers → straightened page, QR → layout) and reads each move box directly, falling back to grid detection for any other sheet. Its response now says `layout: template|grid`. The scan screen links to the templates.
+
 ### Changed
 - Upload limit raised to 10 MB for photos; PGN files keep their 5 MB limit.
 - The AI coach no longer needs a paid Anthropic key.

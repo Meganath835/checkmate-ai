@@ -56,6 +56,26 @@ review screen.
 5. **PaddleOCR recognition only** on each cell (no page-wide text detection: page OCR took 111 s).
 6. The game ends at the first completely empty row; a handwritten `0-1` below it is the result, not moves.
 
+## Checkmate AI templates (exact reading)
+
+Sheets printed from the app's **Scoresheets** page have an ArUco marker (DICT_4X4_50, ids 0–3 clockwise from top-left)
+in each corner and a QR code such as `CMAI1;P595.3,841.9;K39.0,39.0,556.3,802.9;R30;Y218.0;H17.4;M60;B1,50.0,171.3,121.3;B31,...`
+(page size, marker centres, rows per column, first row top, row height, moves, then per column: first move number,
+White box x, Black box x, box width; PDF points from the top-left). `template.py` finds the markers, straightens the page
+from them (3 markers are enough for a flat sheet), reads the QR code and cuts out every move box exactly; `reader.py`
+tries this first and falls back to the grid detection below for any other sheet.
+
+Results (generated legal game, 72 half-moves, written in handwriting fonts with random size/slant/position, en_PP-OCRv5_mobile_rec):
+
+| Sample | Right after correction (first pass) | Player taps to finish | Wrong moves left unflagged |
+|---|---|---|---|
+| Default template (60 moves, 2 columns), flat | 38/72 | 13 | 0 |
+| Same, simulated phone photo (tilted, uneven light, blur) | 2/72 (one unreadable early move pauses checking) | **4** | 0 |
+| Template designed and downloaded in the app (100 moves, 3 columns), phone photo, scanned through the UI | **72/72** (60 read, 11 auto-corrected, 1 to confirm, top suggestion right) | **1** | 0 |
+
+For comparison, the photo of an ordinary printed sheet (Chess4Life, below) needs 26 taps for 40 half-moves.
+`tools/make_template_sample.py` writes a game into a blank template image to make such samples.
+
 ## Day 2 results (en_PP-OCRv5_mobile_rec, UNCLEAR_BELOW 0.6)
 
 | Sample | Read time | Right after correction (first pass) | Player taps to finish* | Wrong moves left unflagged |

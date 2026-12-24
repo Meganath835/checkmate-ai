@@ -225,11 +225,83 @@ def clean_text(text: str) -> str:
     return "".join(ch for ch in t if ch.isascii() or ch == "½").strip()
 
 
+def recognise(cells: list[dict], model_name: str, timings: dict) -> list[dict]:
+    """Runs PaddleOCR on every cell with ink; sets "text" and "score" on those cells."""
+    from paddleocr import TextRecognition
+    t = time.time()
+    if model_name not in _models:
+        _models[model_name] = TextRecognition(model_name=model_name, enable_mkldnn=USE_MKLDNN)
+    model = _models[model_name]
+    timings["model_load"] = time.time() - t
+    inked = [c for c in cells if c["crop"] is not None]
+    t = time.time()
+    results = list(model.predict(input=[c["crop"] for c in inked], batch_size=16)) if inked else []
+    timings["ocr"] = time.time() - t
+    for c, r in zip(inked, results):
+        c["text"], c["score"] = clean_text(r["rec_text"]), float(r["rec_score"])
+    return inked
+
+
+def assemble(cells: list[dict]) -> tuple[list[dict], str]:
+    """Cells with "number" and "side" (and "text"/"score" when read) -> numbered rows and the result."""
+    by_number: dict[int, dict] = {}
+    for c in cells:
+        number = c["number"]
+        entry = by_number.setdefault(number, {"number": number, "white": "", "black": "",
+                                              "whiteUnclear": False, "blackUnclear": False,
+                                              "whiteScore": None, "blackScore": None})
+        if c.get("text"):
+            entry[c["side"]] = c["text"]
+            entry[c["side"] + "Score"] = round(c["score"], 2)
+            entry[c["side"] + "Unclear"] = c["score"] < UNCLEAR_BELOW
+    numbered = [by_number[n] for n in sorted(by_number)]
+    # A handwritten result ("0-1", "1-0", "1/2") written across empty rows is the result, not moves.
+    result = ""
+    for r in numbered:
+        for side in ("white", "black"):
+            t = r[side].replace(" ", "").replace("—", "-").replace("–", "-").replace("O", "0")
+            if t in {"0-1", "1-0", "1/2", "1/2-1/2", "½-½", "½"}:
+                result = result or ("1/2-1/2" if "1/2" in t or "½" in t else t)
+                r[side], r[side + "Unclear"] = "", False
+    # The moves end at the first completely empty row; anything below is the result or notes.
+    for i, r in enumerate(numbered):
+        if not r["white"] and not r["black"]:
+            numbered = numbered[:i]
+            break
+    return numbered, result
+
+
+def read_template(img: np.ndarray, model_name: str, say) -> dict | None:
+    """Exact reading of a Checkmate AI printed template (corner markers + layout QR code)."""
+    import template
+    t = time.time()
+    found = template.locate(img)
+    if found is None:
+        return None
+    page, layout = found
+    binary = binarize(page)
+    cells, debug = [], page.copy()
+    for c in template.cells(layout):
+        crop = cell_crop(page, binary, c["x0"], c["y0"], c["x1"], c["y1"])
+        cells.append({"number": c["number"], "side": c["side"], "crop": crop})
+        colour = (0, 160, 0) if crop is not None else (200, 200, 200)
+        cv2.rectangle(debug, (c["x0"] + 2, c["y0"] + 2), (c["x1"] - 2, c["y1"] - 2), colour, 2)
+    timings = {"opencv": time.time() - t}
+    say(f"Checkmate AI template: {layout['moves']} moves, {len(layout['blocks'])} column(s), {layout['rows']} rows")
+    inked = recognise(cells, model_name, timings)
+    numbered, result = assemble(cells)
+    return {"rows": numbered, "result": result, "timings": timings, "cells_read": len(inked), "debug": debug,
+            "layout": "template"}
+
+
 def read_sheet(source: str | bytes, model_name: str = RECOGNITION_MODEL, quiet: bool = False) -> dict:
     say = (lambda *a, **k: None) if quiet else print
     timings = {}
     t = time.time()
     img = load(source)
+    from_template = read_template(img, model_name, say)
+    if from_template is not None:
+        return from_template
     img, warped = straighten(img)
     binary = binarize(img)
     ys, xs, vert = find_grid(binary)
@@ -257,50 +329,16 @@ def read_sheet(source: str | bytes, model_name: str = RECOGNITION_MODEL, quiet: 
                 colour = (0, 160, 0) if crop is not None else (200, 200, 200)
                 cv2.rectangle(debug, (x0 + 2, y0 + 2), (x1 - 2, y1 - 2), colour, 2)
 
-    from paddleocr import TextRecognition
-    t = time.time()
-    if model_name not in _models:
-        _models[model_name] = TextRecognition(model_name=model_name, enable_mkldnn=USE_MKLDNN)
-    model = _models[model_name]
-    timings["model_load"] = time.time() - t
-    inked = [c for c in cells if c["crop"] is not None]
-    t = time.time()
-    results = list(model.predict(input=[c["crop"] for c in inked], batch_size=16)) if inked else []
-    timings["ocr"] = time.time() - t
-    for c, r in zip(inked, results):
-        c["text"], c["score"] = clean_text(r["rec_text"]), float(r["rec_score"])
+    inked = recognise(cells, model_name, timings)
 
     # The first table row may be the printed "WHITE / BLACK" header: drop it.
     header_rows = {c["row"] for c in inked if c["row"] == 0 and c.get("text", "").upper().strip(" .") in {"WHITE", "BLACK", "WHTE", "WITE", "BLAOK", "BUACK"}}
     row_count = len(rows) - len(header_rows)
-    by_number: dict[int, dict] = {}
-    for c in cells:
-        if c["row"] in header_rows:
-            continue
-        number = c["half"] * row_count + (c["row"] - len(header_rows)) + 1
-        entry = by_number.setdefault(number, {"number": number, "white": "", "black": "",
-                                              "whiteUnclear": False, "blackUnclear": False,
-                                              "whiteScore": None, "blackScore": None})
-        if c.get("text"):
-            entry[c["side"]] = c["text"]
-            entry[c["side"] + "Score"] = round(c["score"], 2)
-            entry[c["side"] + "Unclear"] = c["score"] < UNCLEAR_BELOW
-    numbered = [by_number[n] for n in sorted(by_number)]
-    # A handwritten result ("0-1", "1-0", "1/2") written across empty rows is the result, not moves.
-    result = ""
-    for r in numbered:
-        for side in ("white", "black"):
-            t = r[side].replace(" ", "").replace("—", "-").replace("–", "-").replace("O", "0")
-            if t in {"0-1", "1-0", "1/2", "1/2-1/2", "½-½", "½"}:
-                result = result or ("1/2-1/2" if "1/2" in t or "½" in t else t)
-                r[side], r[side + "Unclear"] = "", False
-    # The moves end at the first completely empty row; anything below is the result or notes.
-    for i, r in enumerate(numbered):
-        if not r["white"] and not r["black"]:
-            numbered = numbered[:i]
-            break
-
-    return {"rows": numbered, "result": result, "timings": timings, "cells_read": len(inked), "debug": debug}
+    numbered_cells = [dict(c, number=c["half"] * row_count + (c["row"] - len(header_rows)) + 1)
+                      for c in cells if c["row"] not in header_rows]
+    numbered, result = assemble(numbered_cells)
+    return {"rows": numbered, "result": result, "timings": timings, "cells_read": len(inked), "debug": debug,
+            "layout": "grid"}
 
 
 def main(path: str) -> None:

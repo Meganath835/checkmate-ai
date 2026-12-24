@@ -95,8 +95,30 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return parse<T>(res);
 }
 
+/** Like request(), for endpoints that return a file (e.g. a PDF). Errors still come as ApiError. */
+async function requestBlob(path: string, init?: RequestInit): Promise<Blob> {
+  let res = await send(path, init, false);
+  if (res.status === 403) {
+    const body = await res.clone().json().catch(() => null);
+    if (body?.code === "CSRF_INVALID") res = await send(path, init, true);
+  }
+  if (res.status === 401) onUnauthorized?.();
+  if (!res.ok) {
+    try {
+      await parse(res);
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+    }
+    throw new ApiError(res.status, "BACKEND_UNAVAILABLE", "The Checkmate AI backend is not responding.");
+  }
+  return res.blob();
+}
+
 export const api = {
   get: <T>(path: string) => request<T>(path),
+  getBlob: (path: string) => requestBlob(path),
+  postBlob: (path: string, body: unknown) =>
+    requestBlob(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, {
       method: "POST",

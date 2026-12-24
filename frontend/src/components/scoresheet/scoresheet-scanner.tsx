@@ -526,6 +526,10 @@ export function ScoresheetScanner() {
             {scan.isPending && <span className="text-xs text-subtle" aria-live="polite">{local ? "Reading the handwriting… this takes a few seconds." : "Reading the handwriting… this usually takes 30–90 seconds."}</span>}
           </div>
 
+          <p className="text-xs text-muted">
+            Tip: for the most accurate scans, play on a{" "}
+            <Link href="/templates" className="text-accent hover:underline">Checkmate AI scoresheet</Link>. You can design and print your own.
+          </p>
           <p className="flex gap-2 text-xs text-subtle">
             <ShieldCheck className="mt-0.5 size-3.5 shrink-0" />
             <span>

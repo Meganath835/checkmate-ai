@@ -61,6 +61,21 @@ Each move: `{ply, moveNumber, side, read, san, uci, fenBefore, status, candidate
 `complete` is true when every move is OK or CORRECTED; `pgn` then holds the whole game, otherwise the moves up to the first unresolved one.
 Errors: `SCAN_NOT_CONFIGURED` (503, no `GEMINI_API_KEY` / `OCR_SERVICE_URL`), `UNSUPPORTED_IMAGE` (415), `FILE_TOO_LARGE` (413), `NOT_A_SCORESHEET` (422), `SCAN_LIMIT_REACHED` (429, `SCAN_MAX_PER_HOUR` per player, default 30), `SCAN_RATE_LIMITED` (429, Gemini quota), `SCAN_AUTH_FAILED` / `SCAN_MODEL_NOT_FOUND` (503), `SCAN_TIMEOUT` (504), `SCAN_DECLINED` / `SCAN_INCOMPLETE` (422), `SCAN_PROVIDER_ERROR` / `SCAN_UNREACHABLE` (502; with `paddle`, `SCAN_UNREACHABLE` means the OCR service isn't running). With `paddle`, a photo where no move table is found answers `NOT_A_SCORESHEET` with advice on retaking it, and `SCAN_AUTH_FAILED` means `OCR_SERVICE_TOKEN` differs between the backend and the service.
 
+## Scoresheet templates
+Printable scoresheets a player designs. Each PDF has an ArUco marker in every corner and a QR code describing the layout, so the OCR service reads a photo of it box by box (see `ocr-service/README.md`).
+
+| Method | Path | Body / params | Returns |
+|---|---|---|---|
+| GET | `/scoresheet-templates` | | `Template[]`, newest first |
+| GET | `/scoresheet-templates/defaults` | | `TemplateConfig` to start from |
+| POST | `/scoresheet-templates` | `{name (1–60), config}` | `Template` (201); `409 TOO_MANY_TEMPLATES` above 30 |
+| GET/PUT/DELETE | `/scoresheet-templates/{id}` | PUT: `{name, config}` | `Template` / 204 |
+| POST | `/scoresheet-templates/pdf` | `TemplateConfig`, `download=true\|false` | `application/pdf` (inline by default): the live preview |
+| GET | `/scoresheet-templates/{id}/pdf` | `download=true\|false` (default true) | `application/pdf` named after the template |
+
+`TemplateConfig` = `{title (≤60, default "Chess scoresheet"), moves: 40|60|80|100, columns: 1|2|3, fields: ("EVENT"|"ROUND"|"BOARD"|"DATE"|"WHITE"|"BLACK"|"WHITE_RATING"|"BLACK_RATING"|"TIME_CONTROL"|"RESULT")[], notes, signatures}`; missing values get the defaults. `Template` = `{id, name, config, createdAt, updatedAt}`.
+Errors: `INVALID_TEMPLATE` (400: unknown choice, title too long, no name), `LAYOUT_TOO_TIGHT` (422: rows would be under 14 pt ≈ 5 mm; the message says what to change). Another player's template answers 404.
+
 ## Engine & analysis
 | Method | Path | Body / params | Returns |
 |---|---|---|---|

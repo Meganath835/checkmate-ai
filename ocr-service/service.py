@@ -6,7 +6,7 @@ Local scoresheet OCR service for the Checkmate AI backend.
   GET  /health  -> {"status": "ok", "model": ...}
   POST /read    body: the photo's bytes (JPG/PNG/WEBP)
                 -> {"isScoresheet", "white", "black", "event", "date", "result",
-                    "rows": [{"number", "white", "black", "whiteUnclear", "blackUnclear"}], "timingsMs", "model"}
+                    "rows": [{"number", "white", "black", "whiteUnclear", "blackUnclear"}], "timingsMs", "model", "layout"}
                    422 {"code": "NO_TABLE"} when no move table is found, 415 when the image can't be decoded.
 
 Binds to loopback only. If OCR_SERVICE_TOKEN is set, every request must send it in X-OCR-Token.
@@ -48,6 +48,8 @@ def read_photo(data: bytes) -> dict:
         "rows": rows,
         "timingsMs": {k: round(v * 1000) for k, v in result["timings"].items()},
         "model": reader.RECOGNITION_MODEL,
+        # "template": a Checkmate AI printed sheet read box by box; "grid": any other sheet.
+        "layout": result.get("layout", "grid"),
     }
 
 

@@ -5,8 +5,8 @@ import { api } from "./api";
 import type {
   Account, Analysis, AnalysisJob, CheckResult, CoachStatus, Conversation, ConversationSummary, Dashboard, EngineStatus,
   GameDetail, GamePage, GameSummary, ImportHistoryItem, ImportResult, IntelligenceProfile, PatternDetail, PositionEval,
-  Profile, Progress, Puzzle, PuzzleSummary, ScanDraft, ScanHeaders, ScanMoveInput, ScanStatus, Settings,
-  TrainingOverview,
+  Profile, Progress, Puzzle, PuzzleSummary, ScanDraft, ScanHeaders, ScanMoveInput, ScanStatus, ScoresheetTemplate,
+  Settings, TemplateConfig, TrainingOverview,
 } from "./types";
 
 export const keys = {
@@ -303,5 +303,32 @@ export function useLogout() {
   return useMutation({
     mutationFn: () => api.post<void>("/auth/logout"),
     onSettled: () => startFresh(null),
+  });
+}
+
+// ---------------------------------------------------------------- printable scoresheet templates
+export const useTemplates = () =>
+  useQuery({ queryKey: ["templates"], queryFn: () => api.get<ScoresheetTemplate[]>("/scoresheet-templates") });
+
+export const useTemplateDefaults = () =>
+  useQuery({ queryKey: ["template-defaults"], queryFn: () => api.get<TemplateConfig>("/scoresheet-templates/defaults"), staleTime: Infinity });
+
+/** Creates a template, or updates it when an id is given. */
+export function useSaveTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, name, config }: { id?: number; name: string; config: TemplateConfig }) =>
+      id == null
+        ? api.post<ScoresheetTemplate>("/scoresheet-templates", { name, config })
+        : api.put<ScoresheetTemplate>(`/scoresheet-templates/${id}`, { name, config }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["templates"] }),
+  });
+}
+
+export function useDeleteTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.delete<void>(`/scoresheet-templates/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["templates"] }),
   });
 }

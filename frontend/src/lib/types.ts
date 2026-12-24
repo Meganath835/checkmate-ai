@@ -504,3 +504,24 @@ export interface ScanMoveInput {
   text: string;
   unclear: boolean;
 }
+
+// ---------------------------------------------------------------- printable scoresheet templates
+export type TemplateField =
+  | "EVENT" | "ROUND" | "BOARD" | "DATE" | "WHITE" | "BLACK" | "WHITE_RATING" | "BLACK_RATING" | "TIME_CONTROL" | "RESULT";
+
+export interface TemplateConfig {
+  title: string;
+  moves: 40 | 60 | 80 | 100;
+  columns: 1 | 2 | 3;
+  fields: TemplateField[];
+  notes: boolean;
+  signatures: boolean;
+}
+
+export interface ScoresheetTemplate {
+  id: number;
+  name: string;
+  config: TemplateConfig;
+  createdAt: string;
+  updatedAt: string;
+}

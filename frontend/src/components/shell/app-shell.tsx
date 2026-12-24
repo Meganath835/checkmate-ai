@@ -2,8 +2,8 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  BrainCircuit, Crown, Dumbbell, LayoutDashboard, ListChecks, Loader2, LogOut, Menu, MessageSquareText, Settings,
-  Upload, X,
+  BrainCircuit, Crown, Dumbbell, LayoutDashboard, ListChecks, Loader2, LogOut, Menu, MessageSquareText, Printer,
+  Settings, Upload, X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -14,6 +14,7 @@ import { cn } from "@/lib/format";
 const nav = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/import", label: "Import games", icon: Upload },
+  { href: "/templates", label: "Scoresheets", icon: Printer },
   { href: "/games", label: "Games", icon: ListChecks },
   { href: "/insights", label: "Insights", icon: BrainCircuit },
   { href: "/coach", label: "AI coach", icon: MessageSquareText },
