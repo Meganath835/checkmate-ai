@@ -15,7 +15,7 @@ import com.checkmateai.common.error.ApiException;
  */
 public record TemplateLayout(TemplateConfig config, double titleBaseline, List<FieldBox> fieldBoxes,
                              double tableTop, double rowTop, double rowHeight, int rows, List<Block> blocks,
-                             Box notes, double signatureY) {
+                             Box notes, double signatureY, Box logo, double titleLeft) {
 
     public static final double PAGE_W = 595.28;
     public static final double PAGE_H = 841.89;
@@ -25,6 +25,10 @@ public record TemplateLayout(TemplateConfig config, double titleBaseline, List<F
     public static final double QR_SIZE = 62;
     public static final double QR_X = PAGE_W - MARGIN - MARKER - 12 - QR_SIZE;
     public static final double QR_Y = MARGIN;
+    /** Logo box at the top left, beside the corner marker (the Checkmate AI crown as a placeholder). */
+    public static final double LOGO_SIZE = 48;
+    public static final double LOGO_X = MARGIN + MARKER + 12;
+    public static final double LOGO_Y = MARGIN + 2;
     /** Smallest row that still leaves room to write a move by hand (about 5 mm). */
     public static final double MIN_ROW = 14;
     public static final double MAX_ROW = 24;
@@ -102,8 +106,10 @@ public record TemplateLayout(TemplateConfig config, double titleBaseline, List<F
             double cellW = (blockW - NUMBER_W) / 2;
             blocks.add(new Block(b * rows + 1, bx, blockW, bx + NUMBER_W, bx + NUMBER_W + cellW, cellW));
         }
+        Box logo = c.logo() ? new Box(LOGO_X, LOGO_Y, LOGO_SIZE, LOGO_SIZE) : null;
+        double titleLeft = logo != null ? LOGO_X + LOGO_SIZE + 12 : MARGIN + MARKER + 12;
         return new TemplateLayout(c, MARGIN + 20, fieldBoxes, tableTop, rowTop, rowHeight, rows, blocks, notes,
-                signatureY);
+                signatureY, logo, titleLeft);
     }
 
     /** Last move number printed in a block (the final block may be shorter). */

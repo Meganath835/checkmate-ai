@@ -85,6 +85,9 @@ public final class TemplatePdf {
         void draw(TemplateLayout l) throws IOException {
             markers();
             qr(l.qrPayload());
+            if (l.logo() != null) {
+                logo(l.logo());
+            }
             title(l);
             for (TemplateLayout.FieldBox f : l.fieldBoxes()) {
                 labelledBox(f.box(), f.field().label());
@@ -142,7 +145,7 @@ public final class TemplatePdf {
         }
 
         void title(TemplateLayout l) throws IOException {
-            double left = MARGIN + MARKER + 12;
+            double left = l.titleLeft();
             double right = QR_X - 12;
             String title = safe(BOLD, l.config().title());
             float size = 18;
@@ -152,6 +155,30 @@ public final class TemplatePdf {
             text(BOLD, size, 0f, left, l.titleBaseline(), title);
             text(REGULAR, 8, 0.4f, left, l.titleBaseline() + 16,
                     "Write one move in each box. Scan it in Checkmate AI: Import, Scan scoresheet.");
+        }
+
+        /**
+         * Placeholder logo: the Checkmate AI crown on a light tile, until a club can upload its own.
+         * Points are fractions of the tile, top-left based.
+         */
+        void logo(TemplateLayout.Box b) throws IOException {
+            fill(0.92f, b.x(), b.y(), b.w(), b.h());
+            double[][] crown = {
+                    {0.20, 0.68}, {0.15, 0.30}, {0.36, 0.48}, {0.50, 0.22}, {0.64, 0.48}, {0.85, 0.30}, {0.80, 0.68}};
+            cs.setNonStrokingColor(0.15f, 0.15f, 0.15f);
+            for (int i = 0; i < crown.length; i++) {
+                float x = (float) (b.x() + crown[i][0] * b.w());
+                float y = (float) (PAGE_H - (b.y() + crown[i][1] * b.h()));
+                if (i == 0) {
+                    cs.moveTo(x, y);
+                } else {
+                    cs.lineTo(x, y);
+                }
+            }
+            cs.closePath();
+            cs.fill();
+            // The crown's band.
+            fill(0.15f, b.x() + 0.20 * b.w(), b.y() + 0.74 * b.h(), 0.60 * b.w(), 0.08 * b.h());
         }
 
         void labelledBox(TemplateLayout.Box b, String label) throws IOException {

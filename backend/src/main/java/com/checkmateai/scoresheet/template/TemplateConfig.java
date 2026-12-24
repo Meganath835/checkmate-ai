@@ -12,7 +12,13 @@ import com.checkmateai.common.error.ApiException;
  * {@link #normalized()} checks the rest and returns a complete copy.
  */
 public record TemplateConfig(String title, Integer moves, Integer columns, List<Field> fields, Boolean notes,
-                             Boolean signatures) {
+                             Boolean signatures, Boolean logo) {
+
+    /** Without the logo setting (older saved templates): the logo is shown. */
+    public TemplateConfig(String title, Integer moves, Integer columns, List<Field> fields, Boolean notes,
+                          Boolean signatures) {
+        this(title, moves, columns, fields, notes, signatures, null);
+    }
 
     /** Header boxes that can be printed above the move table, in the order chosen. */
     public enum Field {
@@ -38,7 +44,7 @@ public record TemplateConfig(String title, Integer moves, Integer columns, List<
     public static TemplateConfig defaults() {
         return new TemplateConfig(DEFAULT_TITLE, 60, 2,
                 List.of(Field.EVENT, Field.DATE, Field.ROUND, Field.BOARD, Field.WHITE, Field.BLACK, Field.RESULT),
-                false, true);
+                false, true, true);
     }
 
     /** A complete, checked copy: defaults filled in, fields without repeats. */
@@ -59,6 +65,7 @@ public record TemplateConfig(String title, Integer moves, Integer columns, List<
         List<Field> f = fields == null ? d.fields() : new ArrayList<>(new LinkedHashSet<>(
                 fields.stream().filter(java.util.Objects::nonNull).toList()));
         return new TemplateConfig(t.isEmpty() ? DEFAULT_TITLE : t, m, c, List.copyOf(f),
-                notes == null ? d.notes() : notes, signatures == null ? d.signatures() : signatures);
+                notes == null ? d.notes() : notes, signatures == null ? d.signatures() : signatures,
+                logo == null ? d.logo() : logo);
     }
 }

@@ -516,6 +516,8 @@ export interface TemplateConfig {
   fields: TemplateField[];
   notes: boolean;
   signatures: boolean;
+  /** Logo box at the top left; shows the Checkmate AI crown as a placeholder. */
+  logo: boolean;
 }
 
 export interface ScoresheetTemplate {

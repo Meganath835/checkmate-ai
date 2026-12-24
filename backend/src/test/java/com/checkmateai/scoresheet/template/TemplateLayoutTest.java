@@ -126,6 +126,25 @@ class TemplateLayoutTest {
     }
 
     @Test
+    void logoPlaceholderIsOnByDefaultAndMovesTheTitleOver() throws Exception {
+        TemplateLayout with = TemplateLayout.of(TemplateConfig.defaults());
+        TemplateLayout without = TemplateLayout.of(new TemplateConfig("t", 60, 2, List.of(), false, true, false));
+
+        assertThat(TemplateConfig.defaults().logo()).isTrue();
+        assertThat(with.logo()).isNotNull();
+        assertThat(with.titleLeft()).isGreaterThan(with.logo().x() + with.logo().w());
+        assertThat(without.logo()).isNull();
+        assertThat(without.titleLeft()).isLessThan(with.titleLeft());
+        // Clear of the top-left corner marker, and above the header boxes.
+        assertThat(with.logo().x()).isGreaterThan(TemplateLayout.MARGIN + TemplateLayout.MARKER);
+        assertThat(with.logo().y() + with.logo().h()).isLessThan(with.tableTop());
+        // A template saved before the logo option existed gets the logo.
+        assertThat(new TemplateConfig("t", 60, 2, List.of(), false, true).normalized().logo()).isTrue();
+        // The QR code still decodes with the logo on the page.
+        pdfHasTheTitleLabelsMoveNumbersAndAReadableQrCode();
+    }
+
+    @Test
     void titleCharactersThePdfFontCannotShowBecomeQuestionMarks() {
         byte[] pdf = TemplatePdf.render(TemplateLayout.of(new TemplateConfig("Club ♞ Café", 40, 2, List.of(), false, false)));
 

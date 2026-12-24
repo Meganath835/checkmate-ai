@@ -35,7 +35,7 @@ interface Draft {
 }
 
 function summary(c: TemplateConfig) {
-  const extras = [c.notes && "notes", c.signatures && "signatures"].filter(Boolean).join(" + ");
+  const extras = [c.logo && "logo", c.notes && "notes", c.signatures && "signatures"].filter(Boolean).join(" + ");
   return `${c.moves} moves · ${c.columns} column${c.columns > 1 ? "s" : ""} · ${c.fields.length} header box${c.fields.length === 1 ? "" : "es"}${extras ? ` · ${extras}` : ""}`;
 }
 
@@ -221,6 +221,10 @@ export default function TemplatesPage() {
             </fieldset>
 
             <div className="space-y-3">
+              <label className="flex items-center justify-between gap-3 text-sm">
+                <span>Logo <span className="text-subtle">(placeholder: the Checkmate AI crown)</span></span>
+                <Switch checked={c.logo} onCheckedChange={(v) => set("logo", v)} />
+              </label>
               <label className="flex items-center justify-between gap-3 text-sm">Notes box at the bottom <Switch checked={c.notes} onCheckedChange={(v) => set("notes", v)} /></label>
               <label className="flex items-center justify-between gap-3 text-sm">Signature lines <Switch checked={c.signatures} onCheckedChange={(v) => set("signatures", v)} /></label>
             </div>

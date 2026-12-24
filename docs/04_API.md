@@ -73,7 +73,7 @@ Printable scoresheets a player designs. Each PDF has an ArUco marker in every co
 | POST | `/scoresheet-templates/pdf` | `TemplateConfig`, `download=true\|false` | `application/pdf` (inline by default): the live preview |
 | GET | `/scoresheet-templates/{id}/pdf` | `download=true\|false` (default true) | `application/pdf` named after the template |
 
-`TemplateConfig` = `{title (≤60, default "Chess scoresheet"), moves: 40|60|80|100, columns: 1|2|3, fields: ("EVENT"|"ROUND"|"BOARD"|"DATE"|"WHITE"|"BLACK"|"WHITE_RATING"|"BLACK_RATING"|"TIME_CONTROL"|"RESULT")[], notes, signatures}`; missing values get the defaults. `Template` = `{id, name, config, createdAt, updatedAt}`.
+`TemplateConfig` = `{title (≤60, default "Chess scoresheet"), moves: 40|60|80|100, columns: 1|2|3, fields: ("EVENT"|"ROUND"|"BOARD"|"DATE"|"WHITE"|"BLACK"|"WHITE_RATING"|"BLACK_RATING"|"TIME_CONTROL"|"RESULT")[], notes, signatures, logo}`; missing values get the defaults (`logo` true: a logo box at the top left showing the Checkmate AI crown as a placeholder). `Template` = `{id, name, config, createdAt, updatedAt}`.
 Errors: `INVALID_TEMPLATE` (400: unknown choice, title too long, no name), `LAYOUT_TOO_TIGHT` (422: rows would be under 14 pt ≈ 5 mm; the message says what to change). Another player's template answers 404.
 
 ## Engine & analysis
